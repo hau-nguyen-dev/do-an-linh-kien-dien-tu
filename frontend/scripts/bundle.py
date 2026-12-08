@@ -61,6 +61,7 @@ def generate_bundle():
     utils_storage = read_src('utils/storage.js')
     utils_vietqr = read_src('utils/vietqr.js')
     utils_coupon = read_src('utils/coupon.js')
+    utils_cart = read_src('utils/cart.js')
     utils_router = read_src('utils/router.js')
 
     services_api = read_src('services/api.js')
@@ -184,6 +185,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {utils_vietqr}
 
 {utils_coupon}
+
+{utils_cart}
 
 {utils_router}
 

@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { db, safeJsonParse } from '../config/db.js';
+import { getCustomerSession } from '../middleware/adminAuth.js';
+import { evaluateVoucher, formatVoucher, normalizeVoucherCode, normalizeVoucherType } from '../services/vouchers.js';
 
 const router = Router();
 
@@ -25,49 +27,30 @@ router.get('/categories', (req, res) => {
 // GET /api/vouchers
 router.get('/vouchers', (req, res) => {
   const rows = db.prepare('SELECT * FROM ma_giam_gia').all();
-  res.json(rows.map((v) => ({
-    code: v.ma_voucher,
-    maVoucher: v.ma_voucher,
-    discountType: v.loai_giam_gia,
-    loaiGiamGia: v.loai_giam_gia,
-    value: v.gia_tri_giam,
-    giaTriGiam: v.gia_tri_giam,
-    minOrder: v.don_toi_thieu,
-    donToiThieu: v.don_toi_thieu,
-    desc: v.mo_ta,
-    moTa: v.mo_ta,
-  })));
+  res.json(rows.map(formatVoucher));
 });
 
 // POST /api/vouchers (Tạo/Cập nhật voucher mới vào SQLite)
 router.post('/vouchers', (req, res) => {
-  const { code, maVoucher, discountType, loaiGiamGia, value, giaTriGiam, discount, minOrder, donToiThieu, minSpend, desc, moTa } = req.body;
-  const cleanCode = (code || maVoucher || '').toUpperCase().trim();
+  const {
+    code, maVoucher, discountType, loaiGiamGia, value, giaTriGiam, discount, minOrder, donToiThieu, minSpend, desc, moTa,
+    maxDiscount, newCustomerOnly,
+  } = req.body || {};
+  const cleanCode = normalizeVoucherCode(code || maVoucher);
   if (!cleanCode) {
     return res.status(400).json({ error: 'Mã voucher không được để trống' });
   }
-  const type = discountType || loaiGiamGia || (discount ? 'fixed' : 'percent');
+  const type = normalizeVoucherType(discountType || loaiGiamGia || (discount ? 'fixed' : 'percent'));
   const val = Number(value ?? giaTriGiam ?? discount ?? 0);
   const minOrd = Number(minOrder ?? donToiThieu ?? minSpend ?? 0);
   const description = desc || moTa || '';
 
   const insertSql = `
-    INSERT OR REPLACE INTO ma_giam_gia (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT OR REPLACE INTO ma_giam_gia (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta, giam_toi_da, chi_khach_moi)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
   `;
-  db.prepare(insertSql).run(cleanCode, type, val, minOrd, description);
-  res.status(201).json({
-    code: cleanCode,
-    maVoucher: cleanCode,
-    discountType: type,
-    loaiGiamGia: type,
-    value: val,
-    giaTriGiam: val,
-    minOrder: minOrd,
-    donToiThieu: minOrd,
-    desc: description,
-    moTa: description
-  });
+  db.prepare(insertSql).run(cleanCode, type, val, minOrd, description, Number(maxDiscount) || null, newCustomerOnly ? 1 : 0);
+  res.status(201).json(formatVoucher(db.prepare('SELECT * FROM ma_giam_gia WHERE ma_voucher = ?').get(cleanCode)));
 });
 
 // DELETE /api/vouchers/:code (Xóa voucher khỏi SQLite)
@@ -79,44 +62,13 @@ router.delete('/vouchers/:code', (req, res) => {
 
 // POST /api/vouchers/validate
 router.post('/vouchers/validate', (req, res) => {
-  const { code, subtotal, shippingFee } = req.body;
-  const cleanCode = (code || '').toUpperCase().trim();
-  const voucher = db.prepare('SELECT * FROM ma_giam_gia WHERE UPPER(ma_voucher) = ?').get(cleanCode);
-  if (!voucher) {
-    return res.json({ valid: false, message: 'Mã giảm giá không tồn tại hoặc đã hết hạn' });
-  }
-  const minOrder = Number(voucher.don_toi_thieu) || 0;
-  const numSubtotal = Number(subtotal) || 0;
-  if (numSubtotal < minOrder) {
-    return res.json({
-      valid: false,
-      message: `Đơn hàng tối thiểu ${minOrder.toLocaleString('vi-VN')}₫ để áp dụng mã này (cần thêm ${(minOrder - numSubtotal).toLocaleString('vi-VN')}₫)`,
-    });
-  }
-  let discount = 0;
-  const val = Number(voucher.gia_tri_giam) || 0;
-  if (voucher.loai_giam_gia === 'percent') {
-    discount = Math.round((numSubtotal * val) / 100);
-  } else if (voucher.loai_giam_gia === 'shipping') {
-    const fee = shippingFee !== undefined ? Number(shippingFee) : 30000;
-    discount = Math.min(fee, val);
-  } else {
-    discount = val;
-  }
-  res.json({
-    valid: true,
-    code: voucher.ma_voucher,
-    maVoucher: voucher.ma_voucher,
-    discount,
-    voucher: {
-      code: voucher.ma_voucher,
-      discountType: voucher.loai_giam_gia,
-      value: val,
-      minOrder,
-      desc: voucher.mo_ta
-    },
-    message: `Đã áp dụng mã ${voucher.ma_voucher}: ${voucher.mo_ta}`,
-  });
+  const { code, subtotal, shippingFee } = req.body || {};
+  res.json(evaluateVoucher({
+    code,
+    subtotal: Number(subtotal) || 0,
+    shippingFee: Number(shippingFee) || 0,
+    customerPhone: getCustomerSession(req)?.sub,
+  }));
 });
 
 // GET /api/faqs

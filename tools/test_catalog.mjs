@@ -153,8 +153,8 @@ test('server: trả sản phẩm mới qua API và khách đặt được biến
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${reg.token}` },
       body: JSON.stringify({
-        address: 'Hue', paymentMethod: 'cod', total: variant.price, subtotal: variant.price,
-        items: [{ id: ipad.id, name: `${ipad.name} (${variant.name})`, price: variant.price, quantity: 1 }],
+        address: '12 Lê Lợi', district: 'Quận Thuận Hóa', city: 'Huế', paymentMethod: 'cod', total: variant.price,
+        items: [{ id: ipad.id, variantId: variant.id, quantity: 1 }],
       }),
     });
     assert.equal(order.status, 201, JSON.stringify(await order.clone().json()));

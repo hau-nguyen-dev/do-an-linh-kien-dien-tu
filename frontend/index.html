@@ -175,6 +175,16 @@ function formatVND(amount) {
 }
 
 /**
+ * Ngày giờ Việt Nam từ thời gian SQLite (UTC, dạng "2026-12-09 01:30:00") hoặc chuỗi ISO
+ */
+function formatDateTime(value) {
+  const text = String(value || '');
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(text) ? `${text.replace(' ', 'T')}Z` : text);
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+/**
  * Tạo mã đơn hàng ngẫu nhiên duy nhất định dạng NET-XXXXX
  */
 function generateOrderId() {
@@ -259,6 +269,82 @@ function applyCoupon(code, subtotal, shippingFee = 30000) {
     voucher,
     message: `Đã áp dụng mã ${voucher.code}: ${voucher.desc}`,
   };
+}
+
+/**
+ * Giỏ hàng theo phiên bản sản phẩm. Giá ở đây chỉ để hiển thị: server luôn tự tính lại khi đặt hàng
+ * (backend/services/orderPricing.js), nên hai bên phải dùng cùng công thức.
+ */
+const hasCartValue = (value) => value !== undefined && value !== null && value !== '';
+
+function cartVariantPrice(product, variant) {
+  if (variant && hasCartValue(variant.price)) return Number(variant.price);
+  return (Number(product.price) || 0) + (Number(variant?.priceDiff) || 0);
+}
+
+/** Phiên bản của một món trong giỏ: theo mã, hoặc theo tên lựa chọn với giỏ hàng lưu từ trước. */
+function findCartVariant(product, item) {
+  const variants = product.variants || [];
+  if (item.variantId) return variants.find((v) => String(v.id) === String(item.variantId));
+  const chosen = [item.selectedColor, item.selectedStorage];
+  return variants.find((v) => Array.isArray(v.options) && v.options.length > 0
+    && v.options.every((option, i) => option === chosen[i]));
+}
+
+/** Phiên bản khi khách bấm thêm nhanh từ thẻ sản phẩm: còn hàng và đúng giá đang hiển thị trên thẻ. */
+function defaultCartVariant(product) {
+  const variants = product.variants || [];
+  const inStock = variants.filter((v) => !hasCartValue(v.stock) || Number(v.stock) > 0);
+  return inStock.find((v) => cartVariantPrice(product, v) === Number(product.price)) || inStock[0] || variants[0];
+}
+
+function buildCartItem(product, options = {}) {
+  const variant = options.variantId ? findCartVariant(product, options) : defaultCartVariant(product);
+  const selectedColor = variant?.options?.[0] || options.color || '';
+  const selectedStorage = variant ? (variant.options?.[1] || '') : (options.storage || '');
+  return {
+    cartItemId: `${product.id}-${variant?.id || `${selectedColor}-${selectedStorage}`}`,
+    id: product.id,
+    variantId: variant?.id || '',
+    variantName: variant?.name || '',
+    name: product.name,
+    fullName: product.fullName || product.name,
+    price: cartVariantPrice(product, variant),
+    img: variant?.img || product.img,
+    selectedColor,
+    selectedStorage,
+    quantity: options.quantity || 1,
+  };
+}
+
+/** Thêm các món vào giỏ, cộng dồn số lượng nếu món đó đã có. */
+function mergeCartItems(cart, items) {
+  return items.reduce((result, item) => {
+    const exists = result.some((it) => it.cartItemId === item.cartItemId);
+    if (!exists) return [...result, item];
+    return result.map((it) => (it.cartItemId === item.cartItemId ? { ...it, quantity: it.quantity + item.quantity } : it));
+  }, cart);
+}
+
+/** Cập nhật giá các món theo dữ liệu sản phẩm mới nhất, vì giỏ hàng có thể được lưu từ nhiều ngày trước. */
+function repriceCart(cart, products) {
+  return cart.map((item) => {
+    const product = products.find((p) => p.id === item.id);
+    if (!product) return item;
+    const variant = findCartVariant(product, item);
+    if (!variant && (product.variants || []).length > 0) return item; // server sẽ yêu cầu chọn lại phiên bản
+    return {
+      ...item,
+      variantId: variant?.id || '',
+      variantName: variant?.name || '',
+      price: cartVariantPrice(product, variant),
+    };
+  });
+}
+
+/** Tên phiên bản để hiển thị, ví dụ "Cam Vũ Trụ · 1 TB"; rỗng nếu sản phẩm không có phiên bản. */
+function cartItemLabel(item) {
+  return item.variantName || [item.selectedColor, item.selectedStorage].filter(Boolean).join(' · ');
 }
 
 /**
@@ -614,14 +700,15 @@ const voucherService = {
   /**
    * Validate voucher code and compute discount
    */
-  async applyVoucher(code, subtotal) {
+  async applyVoucher(code, subtotal, shippingFee) {
     if (API_CONFIG.USE_BACKEND_API) {
       return await apiClient('/vouchers/validate', {
         method: 'POST',
-        body: { code, subtotal },
+        body: { code, subtotal, shippingFee },
       });
     }
-    return Promise.resolve(applyCoupon(code, subtotal));
+    const result = applyCoupon(code, subtotal, shippingFee);
+    return { ...result, discount: result.discountAmount };
   }
 };
 
@@ -1282,7 +1369,7 @@ function CartDrawer({
                 <div className="flex-1 min-w-0">
                   <h4 className="text-xs font-bold text-[#141923] truncate">{item.name}</h4>
                   <div className="text-[11px] text-[#707783] mt-0.5">
-                    {item.selectedColor} · {item.selectedStorage}
+                    {cartItemLabel(item)}
                   </div>
                   <div className="text-xs text-[#0275A9] font-bold mt-1">
                     {formatVND(item.price)}
@@ -1664,7 +1751,8 @@ function PaymentQrBox({ order }) {
   const [config, setConfig] = useState(null);
   const [paidByPolling, setPaidByPolling] = useState(false);
   const isPaid = paidByPolling || Boolean(order.isPaid);
-  const isCancelled = order.status === 'Đã hủy' || order.statusCode === 'cancelled';
+  const [cancelledByPolling, setCancelledByPolling] = useState(false);
+  const isCancelled = cancelledByPolling || order.status === 'Đã hủy' || order.statusCode === 'cancelled';
 
   useEffect(() => {
     paymentService.getConfig()
@@ -1676,13 +1764,22 @@ function PaymentQrBox({ order }) {
     if (isPaid || isCancelled) return undefined;
     const timer = setInterval(() => {
       paymentService.getStatus(order.orderId)
-        .then((s) => { if (s.paid) setPaidByPolling(true); })
+        .then((s) => {
+          if (s.paid) setPaidByPolling(true);
+          if (s.cancelled) setCancelledByPolling(true);
+        })
         .catch(() => { /* lần thăm dò sau sẽ thử lại */ });
     }, QR_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [order.orderId, isPaid, isCancelled]);
 
-  if (isCancelled) return null;
+  if (isCancelled) {
+    return (
+      <div className="p-5 rounded-2xl border border-amber-200 bg-amber-50 text-xs text-amber-800">
+        Đơn hàng #{order.orderId} đã hủy, vui lòng không chuyển khoản cho đơn này. Nếu bạn đã chuyển tiền, hãy liên hệ hotline để được hỗ trợ.
+      </div>
+    );
+  }
 
   if (isPaid) {
     return (
@@ -1695,6 +1792,12 @@ function PaymentQrBox({ order }) {
       </div>
     );
   }
+
+  const deadlineNote = order.paymentDeadline && (
+    <p className="text-xs font-semibold text-amber-700 mt-1">
+      Vui lòng thanh toán trước {formatDateTime(order.paymentDeadline)}. Quá hạn, đơn sẽ tự hủy.
+    </p>
+  );
 
   // Đơn có link payOS: payOS cấp tài khoản + nội dung riêng cho đơn và tự báo về server khi nhận tiền
   const payos = order.payos;
@@ -1713,6 +1816,7 @@ function PaymentQrBox({ order }) {
           <p className="text-xs text-[#707783] mt-0.5">
             Mở app ngân hàng bất kỳ và chọn Quét QR, số tiền và nội dung đã được điền sẵn. Đơn hàng sẽ tự động xác nhận trong vài giây sau khi chuyển khoản.
           </p>
+          {deadlineNote}
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-6 pt-2">
           <div className="p-3 bg-white rounded-xl shadow-md border border-[#E5E8EC]">
@@ -1774,6 +1878,7 @@ function PaymentQrBox({ order }) {
             : "Mở app ngân hàng bất kỳ và chọn Quét QR, số tiền và nội dung đã được điền sẵn."}
           {" "}Cửa hàng sẽ xác nhận ngay khi nhận được tiền.
         </p>
+        {deadlineNote}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-6 pt-2">
@@ -1813,18 +1918,22 @@ function PaymentQrBox({ order }) {
 }
 
 
+// Số bước đã hoàn thành trên thanh tiến trình theo mã trạng thái của server
+const ORDER_STEPS_DONE = { pending: 1, pending_qr: 1, processing: 2, shipping: 3, delivered: 4 };
+
 function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) {
   if (!isOpen || !order) return null;
 
-  const isCancelled = order.status === "Đã hủy";
-  const canCancel = order.status === "Chờ xác nhận";
+  const isCancelled = order.statusCode === "cancelled";
+  const isDelivered = order.statusCode === "delivered";
+  const stepsDone = ORDER_STEPS_DONE[order.statusCode] || 1;
 
   const steps = [
-    { label: "Đặt hàng", desc: "Đã tiếp nhận đơn", done: true },
-    { label: "Xác nhận", desc: isCancelled ? "Đơn đã bị hủy" : "nét. đã duyệt", done: !isCancelled },
-    { label: "Vận chuyển", desc: "Đang giao nhanh 2h", done: order.status === "Đang vận chuyển" || order.status === "Giao thành công" },
-    { label: "Thành công", desc: "Đã nhận hàng", done: order.status === "Giao thành công" }
-  ];
+    { label: "Đặt hàng", desc: "Đã tiếp nhận đơn" },
+    { label: "Xác nhận", desc: stepsDone > 1 ? "nét. đã duyệt" : "Chờ nét. xác nhận" },
+    { label: "Vận chuyển", desc: "Đang giao hàng" },
+    { label: "Thành công", desc: "Đã nhận hàng" }
+  ].map((step, i) => ({ ...step, done: i < stepsDone }));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
@@ -1837,14 +1946,14 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                 isCancelled
                   ? "bg-rose-100 text-rose-700"
-                  : order.status === "Giao thành công"
+                  : isDelivered
                   ? "bg-emerald-100 text-emerald-700"
                   : "bg-amber-100 text-amber-800"
               }`}>
                 {order.status}
               </span>
             </div>
-            <p className="text-xs text-[#707783] mt-0.5">Đặt ngày: {order.date} lúc {order.time}</p>
+            <p className="text-xs text-[#707783] mt-0.5">Đặt lúc: {formatDateTime(order.createdAt)}</p>
           </div>
           <button
             onClick={onClose}
@@ -1891,7 +2000,7 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
               {order.customer?.fullName} · {order.customer?.phone}
             </div>
             <div className="text-[#707783]">
-              {order.customer?.address}, {order.customer?.district}, {order.customer?.city}
+              {order.customer?.address}
             </div>
             {order.customer?.note && (
               <div className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded">
@@ -1910,7 +2019,7 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
                   <div>
                     <div className="font-bold text-[#141923]">{it.name}</div>
                     <div className="text-[11px] text-[#707783]">
-                      Phân loại: {it.selectedColor} · {it.selectedStorage}
+                      Phân loại: {cartItemLabel(it) || "Tiêu chuẩn"}
                     </div>
                     <div className="text-[11px] text-[#0275A9] font-semibold">
                       SL: {it.quantity} x {formatVND(it.price)}
@@ -1935,10 +2044,10 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
               <span>Phí vận chuyển:</span>
               <span>{order.shippingFee ? formatVND(order.shippingFee) : "Miễn phí (0₫)"}</span>
             </div>
-            {order.discountAmount > 0 && (
+            {order.discount > 0 && (
               <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Giảm giá voucher:</span>
-                <span>-{formatVND(order.discountAmount)}</span>
+                <span>Giảm giá voucher{order.voucherCode && ` (${order.voucherCode})`}:</span>
+                <span>-{formatVND(order.discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-[#141923] font-bold text-sm pt-2 border-t border-[#E5E8EC]">
@@ -1950,7 +2059,7 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
 
         {/* Footer Actions */}
         <div className="pt-4 border-t border-[#E5E8EC] flex justify-between items-center gap-3">
-          {canCancel ? (
+          {order.canCancel ? (
             <button
               onClick={() => {
                 if (window.confirm("Bạn có chắc chắn muốn hủy đơn hàng này không?")) {
@@ -1963,7 +2072,7 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
             </button>
           ) : (
             <span className="text-xs text-[#707783]">
-              {isCancelled ? "Đơn đã đóng" : "Đang xử lý"}
+              {isCancelled ? "Đơn đã đóng" : order.status}
             </span>
           )}
 
@@ -3107,43 +3216,27 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
     return `${base} · ${spec}`;
   }, [product.fullName, product.name, selectedGroupOptions, selectedStorage]);
 
-  const comboName = displayGroups.map((g, idx) => selectedGroupOptions[idx] || g.options?.[0]?.name).filter(Boolean).join(" · ");
+  const selectedOptions = {
+    variantId: currentVariant?.id || "",
+    color: selectedGroupOptions[0] || "",
+    storage: selectedGroupOptions[1] || "",
+  };
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, {
-      variant: comboName,
-      color: selectedGroupOptions[0] || "",
-      storage: selectedGroupOptions[1] || "",
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
-      img: activeImg,
-      quantity,
-    });
+    onAddToCart(product, { ...selectedOptions, quantity });
     onNavigate("#/checkout");
   };
 
   const handleAddToCartWithVariant = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, {
-      variant: comboName,
-      color: selectedGroupOptions[0] || "",
-      storage: selectedGroupOptions[1] || "",
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
-      img: activeImg,
-      quantity,
-    });
+    onAddToCart(product, { ...selectedOptions, quantity });
   };
 
   const handleConfirmInstallment = (installmentInfo) => {
     if (isOutOfStock) return;
     onAddToCart(product, {
-      variant: comboName,
-      color: selectedColor,
-      storage: selectedStorage?.label,
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
+      ...selectedOptions,
       quantity: 1,
       installment: installmentInfo,
     });
@@ -3634,7 +3727,7 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
 
 
 
-function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onOpenVoucherModal }) {
+function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onVoucherRemoved, onOpenVoucherModal }) {
   const [formData, setFormData] = useState({
     fullName: currentUser?.name || "",
     phone: currentUser?.phone || "",
@@ -3662,17 +3755,51 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (selectedVoucherCode) {
-      setCouponInput(selectedVoucherCode);
-      const res = applyCoupon(selectedVoucherCode, cartSubtotal, formData.shippingMethod === "instant" ? 30000 : 0);
-      if (res.valid) {
-        setAppliedVoucher(res.voucher);
-        setDiscountAmount(res.discountAmount);
-        onShowToast(res.message);
+  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
+  const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
+
+  const latestVoucherRequest = useRef(0);
+
+  const clearVoucher = () => {
+    latestVoucherRequest.current += 1; // bỏ qua kết quả kiểm tra còn đang chờ
+    setAppliedVoucher(null);
+    setDiscountAmount(0);
+    onVoucherRemoved();
+  };
+
+  // Mức giảm luôn do server tính để khớp với lúc tạo đơn
+  const applyCode = async (code, { silent = false } = {}) => {
+    latestVoucherRequest.current += 1;
+    const requestId = latestVoucherRequest.current;
+    const isStale = () => requestId !== latestVoucherRequest.current; // đã có lần kiểm tra mới hơn
+    try {
+      const res = await voucherService.applyVoucher(code, cartSubtotal, shippingFee);
+      if (isStale()) return;
+      if (!res.valid) {
+        clearVoucher();
+        onShowToast(res.message, "info");
+        return;
       }
+      setAppliedVoucher(res.voucher);
+      setDiscountAmount(res.discount);
+      if (!silent) onShowToast(res.message, "success");
+    } catch (err) {
+      if (isStale()) return;
+      clearVoucher();
+      onShowToast(err.message || "Không kiểm tra được mã giảm giá. Vui lòng thử lại!", "info");
     }
-  }, [selectedVoucherCode, cartSubtotal]);
+  };
+
+  useEffect(() => {
+    if (!selectedVoucherCode) return;
+    setCouponInput(selectedVoucherCode);
+    applyCode(selectedVoucherCode);
+  }, [selectedVoucherCode]);
+
+  // Giỏ hàng đổi thì tính lại mức giảm của mã đang dùng
+  useEffect(() => {
+    if (appliedVoucher && cart.length > 0) applyCode(appliedVoucher.code, { silent: true });
+  }, [cartSubtotal, shippingFee]);
 
   const validateField = (name, value) => {
     let err = "";
@@ -3697,34 +3824,12 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
     return err;
   };
 
-  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
-  const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
-
-  const handleApplyCoupon = async () => {
+  const handleApplyCoupon = () => {
     if (!couponInput.trim()) {
       onShowToast("Vui lòng nhập mã giảm giá", "info");
       return;
     }
-    try {
-      const res = await voucherService.applyVoucher(couponInput.trim(), cartSubtotal);
-      if (res && res.valid) {
-        setAppliedVoucher(res.voucher || { code: res.code, desc: res.message });
-        setDiscountAmount(res.discount || res.discountAmount || 0);
-        onShowToast(res.message, "success");
-        return;
-      }
-    } catch (err) {
-      console.warn("[Checkout] Gọi API voucher thất bại, kiểm tra cục bộ:", err);
-    }
-    // Fallback local
-    const fallbackRes = applyCoupon(couponInput, cartSubtotal, shippingFee);
-    if (fallbackRes.valid) {
-      setAppliedVoucher(fallbackRes.voucher);
-      setDiscountAmount(fallbackRes.discountAmount);
-      onShowToast(fallbackRes.message, "success");
-    } else {
-      onShowToast(fallbackRes.message, "info");
-    }
+    applyCode(couponInput.trim());
   };
 
   const handleSubmitOrder = async (e) => {
@@ -3745,23 +3850,16 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
       return;
     }
 
-    const newOrder = {
-      date: new Date().toLocaleDateString("vi-VN"),
-      time: new Date().toLocaleTimeString("vi-VN"),
-      customer: { ...formData },
-      items: [...cart],
-      subtotal: cartSubtotal,
-      shippingFee,
-      discountAmount,
-      total: finalTotal,
-      paymentMethod: formData.paymentMethod,
-      status: "Chờ xác nhận",
-    };
-
     setIsSubmitting(true);
     try {
       // Mã đơn do server cấp nên phải chờ server trả về trước khi chuyển trang
-      const created = await onAddOrder(newOrder);
+      const created = await onAddOrder({
+        customer: formData,
+        items: cart,
+        voucherCode: appliedVoucher?.code || "",
+        total: finalTotal,
+      });
+      onVoucherRemoved();
       onClearCart();
       onNavigate(`#/order-success/${created.orderId}`);
     } catch (err) {
@@ -3995,7 +4093,7 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-[#141923] truncate">{item.name}</div>
                     <div className="text-[11px] text-[#707783]">
-                      SL: {item.quantity} · {item.selectedColor}
+                      SL: {item.quantity}{cartItemLabel(item) && ` · ${cartItemLabel(item)}`}
                     </div>
                   </div>
                   <span className="font-semibold text-[#141923]">{formatVND(item.price * item.quantity)}</span>
@@ -4041,8 +4139,7 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
                   <button
                     type="button"
                     onClick={() => {
-                      setAppliedVoucher(null);
-                      setDiscountAmount(0);
+                      clearVoucher();
                       onShowToast("Đã hủy áp dụng mã giảm giá", "info");
                     }}
                     className="text-rose-500 hover:underline"
@@ -4101,7 +4198,7 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
 
 
 function OrderSuccessPage({ orderId, orders, onNavigate }) {
-  const order = orders.find((o) => o.orderId === orderId) || orders[0];
+  const order = orders.find((o) => o.orderId === orderId);
 
   if (!order) {
     return (
@@ -4139,7 +4236,7 @@ function OrderSuccessPage({ orderId, orders, onNavigate }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[#707783]">
           <div>Người nhận: <span className="text-[#141923] font-medium">{order.customer.fullName}</span></div>
           <div>Số điện thoại: <span className="text-[#141923] font-medium">{order.customer.phone}</span></div>
-          <div className="sm:col-span-2">Địa chỉ: <span className="text-[#141923] font-medium">{order.customer.address}, {order.customer.district}, {order.customer.city}</span></div>
+          <div className="sm:col-span-2">Địa chỉ: <span className="text-[#141923] font-medium">{order.customer.address}</span></div>
         </div>
 
         <div className="pt-3 border-t border-[#E5E8EC]">
@@ -4147,7 +4244,7 @@ function OrderSuccessPage({ orderId, orders, onNavigate }) {
           <div className="divide-y divide-[#E5E8EC]">
             {order.items.map((item) => (
               <div key={item.cartItemId} className="py-2 flex justify-between items-center">
-                <span className="font-medium text-[#141923]">{item.name} × {item.quantity}</span>
+                <span className="font-medium text-[#141923]">{item.name}{cartItemLabel(item) && ` (${cartItemLabel(item)})`} × {item.quantity}</span>
                 <span className="text-[#0275A9] font-bold">{formatVND(item.price * item.quantity)}</span>
               </div>
             ))}
@@ -4353,8 +4450,12 @@ function CategoryPage({ products = [], categorySlug, onAddToCart, onToggleWishli
 // =========================================================================
 
 
-function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
+function OrdersHistoryPage({ orders, onNavigate, onCancelOrder, onReorder }) {
+  // Lưu mã đơn thay vì bản sao đơn để cửa sổ chi tiết luôn theo trạng thái mới nhất
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+
   return (
+    <>
     <div className="w-full max-w-4xl mx-auto px-4 py-8 animate-in zoom-in-95 duration-200 space-y-6">
       <div className="flex items-center gap-2 text-xs text-[#707783]">
         <button onClick={() => onNavigate("#/")} className="hover:text-[#0275A9]">Trang chủ</button>
@@ -4388,7 +4489,7 @@ function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
               <div className="flex flex-wrap justify-between items-center gap-2 pb-3 border-b border-[#E5E8EC]">
                 <div className="flex items-center gap-3">
                   <span className="font-black text-[#0275A9] text-sm">#{ord.orderId}</span>
-                  <span className="text-xs text-[#707783]">Đặt ngày: {ord.date} lúc {ord.time}</span>
+                  <span className="text-xs text-[#707783]">Đặt lúc: {formatDateTime(ord.createdAt)}</span>
                 </div>
                 <span className="px-2.5 py-0.5 bg-amber-100 text-amber-800 text-xs font-bold rounded-full">
                   {ord.status}
@@ -4404,7 +4505,7 @@ function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
                       <div>
                         <div className="font-bold text-[#141923]">{it.name}</div>
                         <div className="text-[11px] text-[#707783]">
-                          SL: {it.quantity} · {it.selectedColor}
+                          SL: {it.quantity}{cartItemLabel(it) && ` · ${cartItemLabel(it)}`}
                         </div>
                       </div>
                     </div>
@@ -4426,7 +4527,7 @@ function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
 
               {/* Order Actions */}
               <div className="pt-2 flex flex-wrap justify-end gap-2 border-t border-dashed border-[#E5E8EC]">
-                {ord.status === "Chờ xác nhận" && (
+                {ord.canCancel && (
                   <button
                     onClick={() => {
                       if (window.confirm("Bạn có chắc chắn muốn hủy đơn hàng này không?")) {
@@ -4445,7 +4546,7 @@ function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
                   Mua lại
                 </button>
                 <button
-                  onClick={() => setSelectedOrder(ord)}
+                  onClick={() => setSelectedOrderId(ord.orderId)}
                   className="px-4 py-1.5 bg-[#0275A9] hover:bg-[#02628e] text-white rounded-lg text-xs font-bold transition cursor-pointer shadow-2xs"
                 >
                   Chi tiết & Theo dõi →
@@ -4456,6 +4557,16 @@ function OrdersHistoryPage({ orders, onNavigate, onShowToast }) {
         </div>
       )}
     </div>
+
+    {/* Đặt ngoài khối có hiệu ứng zoom: transform làm position fixed bám theo khối đó thay vì màn hình */}
+    <OrderDetailModal
+      order={orders.find((o) => o.orderId === selectedOrderId)}
+      isOpen={Boolean(selectedOrderId)}
+      onClose={() => setSelectedOrderId(null)}
+      onCancelOrder={onCancelOrder}
+      onReorder={onReorder}
+    />
+    </>
   );
 }
 
@@ -4499,7 +4610,8 @@ function App() {
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
-  const [cart, setCart] = useState(() => getStorage("net_cart", []));
+  const [savedCart, setCart] = useState(() => getStorage("net_cart", []));
+  const cart = useMemo(() => repriceCart(savedCart, products), [savedCart, products]);
   const [wishlist, setWishlist] = useState(() => getStorage("net_wishlist", []));
   const [orders, setOrders] = useState([]);
   const [currentUser, setCurrentUser] = useState(() => (authService.hasSession() ? getStorage("net_user", null) : null));
@@ -4576,32 +4688,39 @@ function App() {
   }, [currentUser?.phone]);
 
   // Trả về đơn do server tạo (mã đơn do server cấp). Lỗi được ném lên để trang thanh toán hiển thị.
-  const handleAddOrder = async (newOrder) => {
+  // Server tự tính giá; total chỉ để server đối chiếu với số tiền khách đang thấy.
+  const handleAddOrder = async ({ customer, items, voucherCode, total }) => {
     const created = await orderService.createOrder({
-      customerName: newOrder.customer?.fullName || newOrder.customerName || 'Khách vãng lai',
-      phone: newOrder.customer?.phone || newOrder.phone || '',
-      address: newOrder.customer?.address || newOrder.address || '',
-      note: newOrder.customer?.note || newOrder.note || '',
-      paymentMethod: newOrder.paymentMethod,
-      items: newOrder.items,
-      subtotal: newOrder.subtotal,
-      discount: newOrder.discountAmount || 0,
-      total: newOrder.total,
-      status: newOrder.status,
+      customerName: customer.fullName,
+      phone: customer.phone,
+      address: customer.address,
+      district: customer.district,
+      city: customer.city,
+      note: customer.note,
+      paymentMethod: customer.paymentMethod,
+      shippingMethod: customer.shippingMethod,
+      items: items.map(({ id, name, variantId, selectedColor, selectedStorage, quantity }) => (
+        { id, name, variantId, selectedColor, selectedStorage, quantity }
+      )),
+      voucherCode,
+      total,
     });
     setOrders((prev) => [created, ...prev]);
     return created;
   };
 
-  const handleCancelOrder = (orderId, reason) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.orderId === orderId ? { ...o, status: "Đã hủy", cancelReason: reason } : o))
-    );
-    showToast(`Đã hủy thành công đơn hàng #${orderId}`, "info");
+  const handleCancelOrder = async (orderId, reason) => {
+    try {
+      const cancelled = await orderService.cancelOrder(orderId, reason);
+      setOrders((prev) => prev.map((o) => (o.orderId === orderId ? cancelled : o)));
+      showToast(`Đã hủy thành công đơn hàng #${orderId}`, "info");
+    } catch (err) {
+      showToast(err.message || "Không thể hủy đơn hàng. Vui lòng thử lại!", "info");
+    }
   };
 
   const handleReorder = (items) => {
-    setCart((prev) => [...prev, ...items]);
+    setCart((prev) => mergeCartItems(prev, items));
     setIsCartOpen(true);
     showToast("Đã thêm các sản phẩm vào giỏ hàng!", "success");
   };
@@ -4625,7 +4744,7 @@ function App() {
     }
   };
 
-  useEffect(() => setStorage("net_cart", cart), [cart]);
+  useEffect(() => setStorage("net_cart", savedCart), [savedCart]);
   useEffect(() => setStorage("net_wishlist", wishlist), [wishlist]);
   useEffect(() => setStorage("net_orders", orders), [orders]);
   useEffect(() => setStorage("net_user", currentUser), [currentUser]);
@@ -4663,38 +4782,8 @@ function App() {
 
   // 4. CART INTERACTIONS
   const addToCart = (product, options = {}) => {
-    const selectedColor = options.color || (product.colors && product.colors[0]?.name) || "Tiêu chuẩn";
-    const selectedStorage = options.storage || (product.storageOptions && product.storageOptions[0]?.label) || "Tiêu chuẩn";
-    const priceDiff = options.priceDiff || 0;
-    const finalPrice = product.price + priceDiff;
-    const cartItemId = `${product.id}-${selectedColor}-${selectedStorage}`;
-
-    setCart((prevCart) => {
-      const existing = prevCart.find((item) => item.cartItemId === cartItemId);
-      if (existing) {
-        return prevCart.map((item) =>
-          item.cartItemId === cartItemId
-            ? { ...item, quantity: item.quantity + (options.quantity || 1) }
-            : item
-        );
-      }
-      return [
-        ...prevCart,
-        {
-          cartItemId,
-          id: product.id,
-          name: product.name,
-          fullName: product.fullName || product.name,
-          price: finalPrice,
-          originalPrice: product.originalPrice + priceDiff,
-          img: product.img,
-          selectedColor,
-          selectedStorage,
-          quantity: options.quantity || 1,
-        },
-      ];
-    });
-
+    const item = buildCartItem(product, options);
+    setCart((prev) => mergeCartItems(prev, [item]));
     showToast(`Đã thêm "${product.name}" vào giỏ hàng!`);
   };
 
@@ -4876,6 +4965,7 @@ function App() {
             onAddOrder={handleAddOrder}
             onShowToast={showToast}
             selectedVoucherCode={selectedVoucherCode}
+            onVoucherRemoved={() => setSelectedVoucherCode("")}
             onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
           />
         )}
@@ -4926,7 +5016,8 @@ function App() {
         onClose={() => setIsVoucherModalOpen(false)}
         onSelectVoucher={(code) => {
           setSelectedVoucherCode(code);
-          showToast(`Đã áp dụng mã ưu đãi: ${code}!`, "success");
+          // Trang thanh toán mới kiểm tra điều kiện và báo đã áp dụng
+          if (currentRoute.page !== "checkout") showToast(`Đã chọn mã ${code}, áp dụng khi thanh toán.`, "success");
         }}
         cartSubtotal={cartSubtotal}
         currentCode={selectedVoucherCode}

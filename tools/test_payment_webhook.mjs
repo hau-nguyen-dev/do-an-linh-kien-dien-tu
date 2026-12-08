@@ -18,6 +18,7 @@ const PAYOS_PORT = 5056;
 const PAYOS_KEYS = { PAYOS_CLIENT_ID: 'test-client', PAYOS_API_KEY: 'test-key', PAYOS_CHECKSUM_KEY: 'test-checksum' };
 let fakePayos;
 let payosFailing = false;
+let payosDelayMs = 0;
 const payosRequests = [];
 const BASE = `http://127.0.0.1:${PORT}/api`;
 const ADMIN = { username: 'testadmin', password: 'Matkhau-Test-123' };
@@ -44,16 +45,19 @@ let phoneCounter = 0;
 
 // Mỗi đơn dùng một số điện thoại mới vì server giới hạn 1 đơn / 15 giây / số điện thoại
 let p1Price;
-let productId;
+let productItem;
+const ADDRESS = { address: '12 Lê Lợi', district: 'Quận Thuận Hóa', city: 'Huế' };
 
-// Lấy một sản phẩm thật trong CSDL để đặt hàng (giá do server kiểm tra theo bảng san_pham)
+// Lấy một phiên bản đang bán, còn nhiều hàng trong CSDL để đặt hàng (giá do server tính theo bảng san_pham)
 async function loadProduct() {
-  if (productId) return;
-  const products = (await call('GET', '/products')).data;
-  const first = products.find((p) => Number(p.price) > 0);
-  assert.ok(first, 'CSDL cần có ít nhất một sản phẩm');
-  productId = first.id;
-  p1Price = Number(first.price);
+  if (productItem) return;
+  const products = (await call('GET', '/products')).data.filter((p) => p.status === 'active');
+  const [best] = products
+    .flatMap((p) => p.variants.map((v) => ({ id: p.id, variantId: v.id, price: v.price, stock: v.stock })))
+    .sort((a, b) => b.stock - a.stock);
+  assert.ok(best, 'CSDL cần có ít nhất một sản phẩm đang bán');
+  productItem = { id: best.id, variantId: best.variantId };
+  p1Price = best.price;
 }
 
 // Đơn dùng đúng giá sản phẩm p1 trong CSDL (server tính lại giá, không tin tổng tiền khách gửi)
@@ -67,8 +71,8 @@ async function createVietQrOrder(quantity = 1, overrides = {}) {
   const res = await call('POST', '/orders', {
     token: reg.data.token,
     body: {
-      phone, address: 'Hue', paymentMethod: 'vietqr', total, subtotal: total,
-      items: [{ id: productId, name: 'SP test', price: p1Price, quantity }],
+      phone, ...ADDRESS, paymentMethod: 'vietqr', total, subtotal: total,
+      items: [{ ...productItem, price: p1Price, quantity }],
       ...overrides,
     },
   });
@@ -84,7 +88,8 @@ before(async () => {
   fakePayos = createServer((req, res) => {
     let raw = '';
     req.on('data', (chunk) => { raw += chunk; });
-    req.on('end', () => {
+    req.on('end', async () => {
+      if (payosDelayMs && req.url === '/v2/payment-requests') await new Promise((r) => setTimeout(r, payosDelayMs));
       const body = raw ? JSON.parse(raw) : {};
       payosRequests.push({ url: req.url, headers: req.headers, body });
       res.setHeader('Content-Type', 'application/json');
@@ -189,15 +194,15 @@ test('đơn hàng: từ chối giá thấp hơn bảng giá, tổng tiền sai v
   await loadProduct();
   const reg99 = await call('POST', '/auth/register', { body: { phone: '0910000099', fullName: 'Khach Test', password: 'abc12345' } });
   const cheat = await call('POST', '/orders', { token: reg99.data.token, body: {
-    phone: '0910000099', address: 'Hue', paymentMethod: 'vietqr', total: 1, subtotal: 1,
-    items: [{ id: productId, name: 'SP test', price: 1, quantity: 1 }],
+    phone: '0910000099', ...ADDRESS, paymentMethod: 'vietqr', total: 1, subtotal: 1,
+    items: [{ ...productItem, price: 1, quantity: 1 }],
   } });
   assert.equal(cheat.status, 400);
 
   const reg98 = await call('POST', '/auth/register', { body: { phone: '0910000098', fullName: 'Khach Test', password: 'abc12345' } });
   const wrongTotal = await call('POST', '/orders', { token: reg98.data.token, body: {
-    phone: '0910000098', address: 'Hue', paymentMethod: 'vietqr', total: 1, subtotal: p1Price,
-    items: [{ id: productId, name: 'SP test', price: p1Price, quantity: 1 }],
+    phone: '0910000098', ...ADDRESS, paymentMethod: 'vietqr', total: 1, subtotal: p1Price,
+    items: [{ ...productItem, price: p1Price, quantity: 1 }],
   } });
   assert.equal(wrongTotal.status, 400);
 
@@ -332,6 +337,10 @@ test('payOS: đơn VietQR tự tạo link, gửi đúng chữ ký và lưu tài 
   assert.equal(sent.headers['x-api-key'], PAYOS_KEYS.PAYOS_API_KEY);
   assert.equal(sent.body.amount, order.total);
   assert.equal(sent.body.signature, signPaymentRequest(sent.body, PAYOS_KEYS.PAYOS_CHECKSUM_KEY));
+  // Link hết hạn sau 30 phút, đúng hạn thanh toán ghi trên đơn
+  const minutesLeft = (Date.parse(order.paymentDeadline) - Date.now()) / 60_000;
+  assert.ok(minutesLeft > 28 && minutesLeft <= 30, `còn ${minutesLeft} phút`);
+  assert.equal(sent.body.expiredAt, Math.floor(Date.parse(order.paymentDeadline) / 1000));
 });
 
 test('payOS webhook: sai chữ ký bị từ chối, đơn chưa được đánh dấu đã thanh toán', async () => {
@@ -434,6 +443,29 @@ test('hủy đơn hoặc xóa đơn chưa thanh toán thì hủy luôn link payO
   const deleted = await createVietQrOrder();
   await call('DELETE', `/orders/${deleted.orderId}`, { token: adminToken });
   assert.equal((await waitForCancel(deleted)).length, 1);
+});
+
+test('admin hủy đơn trong lúc đang tạo link payOS: link bị hủy ngay và không gắn vào đơn', async () => {
+  payosDelayMs = 600;
+  try {
+    const known = new Set((await call('GET', '/orders', { token: adminToken })).data.map((o) => o.orderId));
+    const creating = createVietQrOrder();
+    let pending;
+    for (let i = 0; i < 20 && !pending; i += 1) {
+      await new Promise((r) => setTimeout(r, 20));
+      pending = (await call('GET', '/orders', { token: adminToken })).data.find((o) => !known.has(o.orderId));
+    }
+    await call('PUT', `/orders/${pending.orderId}/status`, { token: adminToken, body: { status: 'cancelled' } });
+
+    const order = await creating;
+    assert.equal(order.status, 'Đã hủy');
+    assert.equal(order.payos, null);
+    const cancelUrl = `/v2/payment-requests/${order.orderId.replace(/\D/g, '')}/cancel`;
+    for (let i = 0; i < 20 && !payosRequests.some((r) => r.url === cancelUrl); i += 1) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(payosRequests.some((r) => r.url === cancelUrl));
+  } finally {
+    payosDelayMs = 0;
+  }
 });
 
 test('payOS webhook: body quá lớn bị từ chối trước khi xử lý', async () => {

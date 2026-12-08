@@ -20,14 +20,15 @@ export const voucherService = {
   /**
    * Validate voucher code and compute discount
    */
-  async applyVoucher(code, subtotal) {
+  async applyVoucher(code, subtotal, shippingFee) {
     if (API_CONFIG.USE_BACKEND_API) {
       return await apiClient('/vouchers/validate', {
         method: 'POST',
-        body: { code, subtotal },
+        body: { code, subtotal, shippingFee },
       });
     }
-    return Promise.resolve(applyCoupon(code, subtotal));
+    const result = applyCoupon(code, subtotal, shippingFee);
+    return { ...result, discount: result.discountAmount };
   }
 };
 

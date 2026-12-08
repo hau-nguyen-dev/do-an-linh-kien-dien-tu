@@ -75,11 +75,11 @@ async function callPayos(method, pathname, body) {
 }
 
 /** Tạo link thanh toán; trả về thông tin tài khoản nhận tiền do payOS cấp riêng cho đơn. */
-export async function createPaymentLink({ orderCode, amount, description, returnUrl, cancelUrl, items, buyerName, buyerPhone }) {
+export async function createPaymentLink({ orderCode, amount, description, returnUrl, cancelUrl, items, buyerName, buyerPhone, expiredAt }) {
   const { checksumKey } = credentials();
   const signature = signPaymentRequest({ amount, cancelUrl, description, orderCode, returnUrl }, checksumKey);
   const data = await callPayos('POST', '/v2/payment-requests', {
-    orderCode, amount, description, returnUrl, cancelUrl, items, buyerName, buyerPhone, signature,
+    orderCode, amount, description, returnUrl, cancelUrl, items, buyerName, buyerPhone, expiredAt, signature,
   });
   return {
     paymentLinkId: data.paymentLinkId,

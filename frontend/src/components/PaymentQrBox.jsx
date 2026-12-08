@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Icon from './Icon.jsx';
-import { formatVND } from '../utils/formatters.js';
+import { formatDateTime, formatVND } from '../utils/formatters.js';
 import { generateVietQRUrl } from '../utils/vietqr.js';
 import { paymentService } from '../services/paymentService.js';
 import { API_BASE_URL } from '../services/api.js';
@@ -15,7 +15,8 @@ export function PaymentQrBox({ order }) {
   const [config, setConfig] = useState(null);
   const [paidByPolling, setPaidByPolling] = useState(false);
   const isPaid = paidByPolling || Boolean(order.isPaid);
-  const isCancelled = order.status === 'Đã hủy' || order.statusCode === 'cancelled';
+  const [cancelledByPolling, setCancelledByPolling] = useState(false);
+  const isCancelled = cancelledByPolling || order.status === 'Đã hủy' || order.statusCode === 'cancelled';
 
   useEffect(() => {
     paymentService.getConfig()
@@ -27,13 +28,22 @@ export function PaymentQrBox({ order }) {
     if (isPaid || isCancelled) return undefined;
     const timer = setInterval(() => {
       paymentService.getStatus(order.orderId)
-        .then((s) => { if (s.paid) setPaidByPolling(true); })
+        .then((s) => {
+          if (s.paid) setPaidByPolling(true);
+          if (s.cancelled) setCancelledByPolling(true);
+        })
         .catch(() => { /* lần thăm dò sau sẽ thử lại */ });
     }, QR_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [order.orderId, isPaid, isCancelled]);
 
-  if (isCancelled) return null;
+  if (isCancelled) {
+    return (
+      <div className="p-5 rounded-2xl border border-amber-200 bg-amber-50 text-xs text-amber-800">
+        Đơn hàng #{order.orderId} đã hủy, vui lòng không chuyển khoản cho đơn này. Nếu bạn đã chuyển tiền, hãy liên hệ hotline để được hỗ trợ.
+      </div>
+    );
+  }
 
   if (isPaid) {
     return (
@@ -46,6 +56,12 @@ export function PaymentQrBox({ order }) {
       </div>
     );
   }
+
+  const deadlineNote = order.paymentDeadline && (
+    <p className="text-xs font-semibold text-amber-700 mt-1">
+      Vui lòng thanh toán trước {formatDateTime(order.paymentDeadline)}. Quá hạn, đơn sẽ tự hủy.
+    </p>
+  );
 
   // Đơn có link payOS: payOS cấp tài khoản + nội dung riêng cho đơn và tự báo về server khi nhận tiền
   const payos = order.payos;
@@ -64,6 +80,7 @@ export function PaymentQrBox({ order }) {
           <p className="text-xs text-[#707783] mt-0.5">
             Mở app ngân hàng bất kỳ và chọn Quét QR, số tiền và nội dung đã được điền sẵn. Đơn hàng sẽ tự động xác nhận trong vài giây sau khi chuyển khoản.
           </p>
+          {deadlineNote}
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-center gap-6 pt-2">
           <div className="p-3 bg-white rounded-xl shadow-md border border-[#E5E8EC]">
@@ -125,6 +142,7 @@ export function PaymentQrBox({ order }) {
             : "Mở app ngân hàng bất kỳ và chọn Quét QR, số tiền và nội dung đã được điền sẵn."}
           {" "}Cửa hàng sẽ xác nhận ngay khi nhận được tiền.
         </p>
+        {deadlineNote}
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-6 pt-2">

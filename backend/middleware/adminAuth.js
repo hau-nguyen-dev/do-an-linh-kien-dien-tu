@@ -136,6 +136,7 @@ const PUBLIC_WRITES = [
   ['POST', /^\/api\/auth\/(register|login)$/],
   ['PUT', /^\/api\/auth\/profile$/],
   ['POST', /^\/api\/orders$/],
+  ['POST', /^\/api\/orders\/[^/]+\/cancel$/], // route tự kiểm tra khách là chủ đơn
   ['POST', /^\/api\/comments$/],
   ['POST', /^\/api\/products\/[^/]+\/reviews$/],
   ['POST', /^\/api\/vouchers\/validate$/],
