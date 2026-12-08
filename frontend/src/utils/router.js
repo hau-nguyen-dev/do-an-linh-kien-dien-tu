@@ -1,6 +1,6 @@
 /**
  * Phân tích hash route URL của trình duyệt thành route object
- * Hỗ trợ các trang: home, pdp, category, checkout, order-success, orders
+ * Hỗ trợ các trang: home, pdp, category, checkout, order-success, orders, account
  */
 export function parseRoute(hashString) {
   const hash = hashString ? hashString.replace(/^#\/?/, "") : "";
@@ -21,6 +21,9 @@ export function parseRoute(hashString) {
   }
   if (parts[0] === "orders") {
     return { page: "orders" };
+  }
+  if (parts[0] === "account") {
+    return { page: "account" };
   }
   return { page: "home" };
 }

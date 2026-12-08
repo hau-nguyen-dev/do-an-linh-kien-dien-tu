@@ -259,7 +259,7 @@ test('khách hàng chỉ xem và sửa được dữ liệu của chính mình; 
   assert.equal((await call('GET', '/orders?phone=0920000012')).status, 401);
 
   const noCurrent = await call('PUT', '/auth/profile', { token: a.data.token, body: { password: 'matkhau-moi-22' } });
-  assert.equal(noCurrent.status, 401);
+  assert.equal(noCurrent.status, 400);
   const changed = await call('PUT', '/auth/profile', { token: a.data.token, body: { password: 'matkhau-moi-22', currentPassword: 'matkhau-dai-1' } });
   assert.equal(changed.status, 200);
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0920000011', password: 'matkhau-moi-22' } })).status, 200);

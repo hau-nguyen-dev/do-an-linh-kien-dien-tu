@@ -407,6 +407,20 @@ test('giao hàng: lưu đủ địa chỉ và người nhận, đơn vẫn thu�
   assert.ok(mine.data.some((o) => o.orderId === order.orderId));
 });
 
+test('thanh toán: chỉ nhận COD và VietQR', async () => {
+  const variant = byPrice(await getProduct())[0];
+  const customer = await newCustomer();
+  for (const paymentMethod of ['card', 'momo', 'la']) {
+    const res = await placeOrder(customer, { items: [{ id: PHONE_ID, variantId: variant.id, quantity: 1 }], total: variant.price, paymentMethod });
+    assert.equal(res.status, 400, paymentMethod);
+  }
+});
+
+test('giao hàng: nhận phường/xã theo địa giới mới', async () => {
+  const { order } = await placeOneItemOrder({ district: undefined, ward: 'Phường Thuận Hóa' });
+  assert.equal(order.address, '12 Lê Lợi, Phường Thuận Hóa, Huế');
+});
+
 test('giao hàng: thiếu địa chỉ, quận/huyện, tỉnh/thành hoặc SĐT sai thì từ chối', async () => {
   const variant = byPrice(await getProduct())[0];
   const customer = await newCustomer();

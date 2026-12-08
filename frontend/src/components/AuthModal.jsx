@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
 import Icon from './Icon.jsx';
 import { authService } from '../services/authService.js';
+import { INPUT_CLASS } from '../utils/formStyles.js';
 
-const INPUT_CLASS = "w-full p-2.5 border border-[#E5E8EC] rounded-xl focus:border-[#0275A9] focus:outline-none";
-
-export function AuthModal({ isOpen, currentUser, onLogin, onLogout, onClose, onNavigateOrders }) {
+export function AuthModal({ isOpen, currentUser, onLogin, onLogout, onClose, onNavigateOrders, onNavigateAccount }) {
   const [authTab, setAuthTab] = useState("login");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -62,6 +61,13 @@ export function AuthModal({ isOpen, currentUser, onLogin, onLogout, onClose, onN
               </span>
             </div>
             <div className="pt-2 space-y-2">
+              <button
+                onClick={onNavigateAccount}
+                className="w-full py-2.5 bg-[#F5F6F8] hover:bg-[#E5E8EC] text-xs font-semibold rounded-xl text-[#141923] transition flex items-center justify-center gap-2"
+              >
+                <Icon name="map-pin" className="w-4 h-4 text-[#0275A9]" />
+                <span>Tài khoản và sổ địa chỉ</span>
+              </button>
               <button
                 onClick={onNavigateOrders}
                 className="w-full py-2.5 bg-[#F5F6F8] hover:bg-[#E5E8EC] text-xs font-semibold rounded-xl text-[#141923] transition flex items-center justify-center gap-2"
@@ -130,7 +136,7 @@ export function AuthModal({ isOpen, currentUser, onLogin, onLogout, onClose, onN
               </div>
               {authTab === "register" && (
                 <div>
-                  <label className="block text-[#707783] mb-1 font-medium">Email (nhận ưu đãi)</label>
+                  <label className="block text-[#707783] mb-1 font-medium">Email (không bắt buộc)</label>
                   <input
                     type="email"
                     value={email}

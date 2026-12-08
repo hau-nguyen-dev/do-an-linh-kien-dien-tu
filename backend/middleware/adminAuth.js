@@ -135,6 +135,9 @@ export function requireAdmin(req, res, next) {
 const PUBLIC_WRITES = [
   ['POST', /^\/api\/auth\/(register|login)$/],
   ['PUT', /^\/api\/auth\/profile$/],
+  ['POST', /^\/api\/addresses$/], // route tự kiểm tra khách là chủ địa chỉ
+  ['PUT', /^\/api\/addresses\/\d+$/],
+  ['DELETE', /^\/api\/addresses\/\d+$/],
   ['POST', /^\/api\/orders$/],
   ['POST', /^\/api\/orders\/[^/]+\/cancel$/], // route tự kiểm tra khách là chủ đơn
   ['POST', /^\/api\/comments$/],

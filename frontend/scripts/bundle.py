@@ -63,6 +63,7 @@ def generate_bundle():
     utils_coupon = read_src('utils/coupon.js')
     utils_cart = read_src('utils/cart.js')
     utils_router = read_src('utils/router.js')
+    utils_form_styles = read_src('utils/formStyles.js')
 
     services_api = read_src('services/api.js')
     services_product = read_src('services/productService.js')
@@ -71,6 +72,7 @@ def generate_bundle():
     services_review = read_src('services/reviewService.js')
     services_payment = read_src('services/paymentService.js')
     services_auth = read_src('services/authService.js')
+    services_address = read_src('services/addressService.js')
 
     comp_icon = read_src('components/Icon.jsx')
     comp_header = read_src('components/Header.jsx')
@@ -84,6 +86,9 @@ def generate_bundle():
     comp_order_detail = read_src('components/OrderDetailModal.jsx')
     comp_review = read_src('components/ReviewFormModal.jsx')
     comp_auth = read_src('components/AuthModal.jsx')
+    comp_login_prompt = read_src('components/LoginPrompt.jsx')
+    comp_address_form = read_src('components/AddressFormModal.jsx')
+    comp_checkout_address = read_src('components/CheckoutAddress.jsx')
 
     page_home = read_src('pages/HomePage.jsx')
     page_pdp = read_src('pages/ProductDetailPage.jsx')
@@ -91,6 +96,7 @@ def generate_bundle():
     page_order_success = read_src('pages/OrderSuccessPage.jsx')
     page_category = read_src('pages/CategoryPage.jsx')
     page_orders = read_src('pages/OrdersHistoryPage.jsx')
+    page_account = read_src('pages/AccountPage.jsx')
 
     app_jsx = read_src('App.jsx')
 
@@ -190,6 +196,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 
 {utils_router}
 
+{utils_form_styles}
+
 // =========================================================================
 // 3. SERVICES LAYER (BACKEND READY)
 // =========================================================================
@@ -200,6 +208,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {services_order}
 {services_payment}
 {services_auth}
+
+{services_address}
 
 {services_voucher}
 
@@ -231,6 +241,12 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 
 {comp_auth}
 
+{comp_login_prompt}
+
+{comp_address_form}
+
+{comp_checkout_address}
+
 // =========================================================================
 // 5. PAGES
 // =========================================================================
@@ -245,6 +261,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {page_category}
 
 {page_orders}
+
+{page_account}
 
 // =========================================================================
 // 6. MAIN APP CONTAINER
