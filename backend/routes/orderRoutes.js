@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { db, formatOrder, safeJsonParse } from '../config/db.js';
-import { getAdminSession, getCustomerSession } from '../middleware/adminAuth.js';
+import { canCustomerCancel, db, formatOrder, statusCodeOf, statusLabelOf, withTransaction } from '../config/db.js';
+import { getAdminSession, getCustomerSession, requireCustomer } from '../middleware/adminAuth.js';
+import { OrderError, reserveStock } from '../services/inventory.js';
+import { quoteOrder } from '../services/orderPricing.js';
+import {
+  CANCEL_REASON, MANUAL_PAYMENT_WINDOW_MS, PAYOS_PAYMENT_WINDOW_MS, changeStatus, deleteOrder, findOrder,
+} from '../services/orders.js';
 import {
   cancelPaymentLink, createPaymentLink, getPublicBaseUrl, isPayosConfigured, payosOrderCodeOf,
 } from '../services/payos.js';
@@ -10,7 +15,8 @@ const router = Router();
 
 const PAYOS_DESCRIPTION_PREFIX = 'N'; // nội dung chuyển khoản tối đa 9 ký tự: "N" + 8 chữ số của mã đơn
 const MAX_BUYER_NAME_LENGTH = 100;
-const CANCEL_REASON = 'Đơn hàng đã bị hủy';
+
+const deadlineAfter = (windowMs) => new Date(Date.now() + windowMs).toISOString();
 
 // Tạo link thanh toán payOS cho đơn VietQR. Lỗi payOS không làm mất đơn: đơn quay về luồng QR thủ công.
 async function attachPayosPayment(req, orderId, { total, customerName, phone }) {
@@ -21,6 +27,7 @@ async function attachPayosPayment(req, orderId, { total, customerName, phone }) 
     return;
   }
   const orderCode = payosOrderCodeOf(orderId);
+  const deadline = deadlineAfter(PAYOS_PAYMENT_WINDOW_MS);
   try {
     const link = await createPaymentLink({
       orderCode,
@@ -30,35 +37,48 @@ async function attachPayosPayment(req, orderId, { total, customerName, phone }) 
       cancelUrl: `${base}/index.html`,
       buyerName: String(customerName || '').slice(0, MAX_BUYER_NAME_LENGTH),
       buyerPhone: phone,
+      expiredAt: Math.floor(Date.parse(deadline) / 1000),
     });
-    db.prepare('UPDATE don_hang SET payos_thong_tin = ? WHERE ma_don_hang = ?').run(JSON.stringify(link), orderId);
+    // Admin có thể hủy/xóa đơn trong lúc chờ payOS: khi đó phải hủy link vừa tạo để khách không chuyển tiền nhầm
+    const current = findOrder(orderId);
+    if (!current || statusCodeOf(current.trang_thai) === 'cancelled') {
+      await cancelPaymentLink(orderCode, CANCEL_REASON);
+      return;
+    }
+    db.prepare('UPDATE don_hang SET payos_thong_tin = ?, han_thanh_toan = ? WHERE ma_don_hang = ?')
+      .run(JSON.stringify(link), deadline, orderId);
   } catch (err) {
-    console.error(`[payOS] Không tạo được link thanh toán cho đơn ${orderId}:`, err.message);
+    console.error(`[payOS] Lỗi khi tạo hoặc hủy link thanh toán của đơn ${orderId}:`, err.message);
   }
-}
-
-// Hủy link payOS của đơn chưa thanh toán để khách không chuyển tiền vào đơn đã hủy/xóa (lỗi chỉ ghi log)
-function cancelPayosLinkOf(row) {
-  if (!row?.payos_thong_tin || row.da_thanh_toan || !isPayosConfigured()) return;
-  cancelPaymentLink(payosOrderCodeOf(row.ma_don_hang), CANCEL_REASON).catch((err) => {
-    console.error(`[payOS] Không hủy được link thanh toán của đơn ${row.ma_don_hang}:`, err.message);
-  });
 }
 
 const ORDER_ID_PREFIX = 'NET';
 const ORDER_ID_DIGITS = 8;
 const MAX_ID_ATTEMPTS = 20;
-const MAX_SHIPPING_FEE = 100000;
-const MAX_ITEM_QUANTITY = 100;
 const AWAITING_QR_STATUS = 'Chờ thanh toán VietQR';
 const DEFAULT_STATUS = 'Chờ xác nhận';
+
+const PHONE_PATTERN = /^\+?\d{9,15}$/;
+const MAX_NAME_LENGTH = 100;
+const MAX_ADDRESS_LENGTH = 200;
+const MAX_AREA_LENGTH = 60;
+const MAX_NOTE_LENGTH = 500;
+const MAX_METHOD_LENGTH = 60;
+
+const PAYMENT_METHOD_LABELS = new Map([
+  ['cod', 'Thanh toán khi nhận hàng (COD)'],
+  ['vietqr', 'Chuyển khoản VietQR'],
+  ['banking', 'Chuyển khoản VietQR'],
+  ['momo', 'Ví MoMo'],
+]);
+
+const clean = (value, maxLength) => String(value ?? '').trim().slice(0, maxLength);
 
 // Mã đơn do server cấp: tiền tố + chữ số ngẫu nhiên an toàn, đảm bảo không trùng.
 function generateUniqueOrderId() {
   for (let i = 0; i < MAX_ID_ATTEMPTS; i += 1) {
     const candidate = ORDER_ID_PREFIX + crypto.randomInt(10 ** (ORDER_ID_DIGITS - 1), 10 ** ORDER_ID_DIGITS);
-    const taken = db.prepare('SELECT 1 FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').get(candidate, '#' + candidate);
-    if (!taken) return candidate;
+    if (!findOrder(candidate)) return candidate;
   }
   throw new Error('Không tạo được mã đơn hàng duy nhất');
 }
@@ -86,56 +106,9 @@ router.get('/', (req, res) => {
   res.json(rows.map(formatOrder));
 });
 
-// Giá thấp nhất hợp lệ của một sản phẩm (giá gốc, giá biến thể, chênh lệch âm của nhóm phân loại)
-function lowestValidUnitPrice(product) {
-  const prices = [Number(product.gia_ban)];
-  for (const variant of safeJsonParse(product.bien_the, [])) {
-    if (Number.isFinite(Number(variant?.price))) prices.push(Number(variant.price));
-  }
-  let negativeDiff = 0;
-  for (const group of safeJsonParse(product.nhom_phan_loai, [])) {
-    const diffs = (group?.options || []).map((o) => Number(o?.priceDiff) || 0);
-    negativeDiff += Math.min(0, ...diffs);
-  }
-  return Math.min(...prices.filter(Number.isFinite)) + negativeDiff;
-}
-
-// Tính lại tạm tính từ giá trong CSDL; trả về { error } nếu giỏ hàng không hợp lệ
-function priceItemsFromDb(items) {
-  if (!Array.isArray(items) || items.length === 0) return { error: 'Giỏ hàng trống hoặc không hợp lệ.' };
-  let subtotal = 0;
-  for (const item of items) {
-    const quantity = Number(item?.quantity ?? item?.qty);
-    const unitPrice = Number(item?.price);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_ITEM_QUANTITY || !Number.isFinite(unitPrice)) {
-      return { error: 'Số lượng hoặc đơn giá sản phẩm không hợp lệ.' };
-    }
-    const product = db.prepare('SELECT gia_ban, bien_the, nhom_phan_loai FROM san_pham WHERE id = ?').get(String(item.id));
-    if (!product) return { error: `Sản phẩm "${item?.name || item?.id}" không còn tồn tại.` };
-    if (unitPrice < lowestValidUnitPrice(product)) {
-      return { error: `Đơn giá của "${item?.name || item?.id}" không khớp bảng giá. Vui lòng tải lại trang.` };
-    }
-    subtotal += unitPrice * quantity;
-  }
-  return { subtotal };
-}
-
-// Mức giảm tối đa của voucher lên tiền hàng (voucher freeship chỉ giảm phí vận chuyển)
-function maxProductDiscount(code, subtotal) {
-  if (!code) return 0;
-  const voucher = db.prepare('SELECT * FROM ma_giam_gia WHERE UPPER(ma_voucher) = ?').get(code);
-  if (!voucher || subtotal < (Number(voucher.don_toi_thieu) || 0)) return 0;
-  const value = Number(voucher.gia_tri_giam) || 0;
-  if (voucher.loai_giam_gia === 'percent') return Math.round((subtotal * value) / 100);
-  if (voucher.loai_giam_gia === 'shipping') return 0;
-  return value;
-}
-
 // GET /api/orders/:id - admin, hoặc khách đã đăng nhập và là chủ đơn
 router.get('/:id', (req, res) => {
-  const rawId = req.params.id;
-  const cleanId = rawId.replace(/^#/, '');
-  const row = db.prepare('SELECT * FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').get(cleanId, '#' + cleanId);
+  const row = findOrder(req.params.id);
   const isOwner = row && getCustomerSession(req)?.sub === row.so_dien_thoai;
   if (!row || (!isOwner && !getAdminSession(req))) {
     return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
@@ -143,129 +116,124 @@ router.get('/:id', (req, res) => {
   res.json(formatOrder(row));
 });
 
-// POST /api/orders
-router.post('/', async (req, res) => {
-  const ord = req.body;
-
-  // 1. CHẶN KHÁCH VÃNG LAI & ĐƠN RÁC: phải đăng nhập, và đơn luôn gắn với số điện thoại của phiên đăng nhập
+// Đơn luôn gắn với tài khoản đang đăng nhập để chặn đơn rác từ khách vãng lai
+function requireAccount(req) {
   const session = getCustomerSession(req);
-  if (!session) {
-    return res.status(401).json({
-      success: false,
-      message: 'Vui lòng đăng nhập hoặc tạo tài khoản để đặt hàng. Đơn hàng từ khách chưa đăng ký bị chặn để tránh đơn rác/spam.'
-    });
-  }
-  const targetPhone = session.sub;
+  if (!session) throw new OrderError('Vui lòng đăng nhập hoặc tạo tài khoản để đặt hàng.', 401);
+  const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(session.sub);
+  if (!user) throw new OrderError('Số điện thoại này chưa được đăng ký tài khoản. Vui lòng đăng ký để đặt hàng.', 403);
+  return user;
+}
 
-  // 2. XÁC MINH TÀI KHOẢN: Phải tồn tại trong cơ sở dữ liệu nguoi_dung
-  const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(targetPhone);
-  if (!user) {
-    return res.status(403).json({
-      success: false,
-      message: 'Số điện thoại này chưa được đăng ký tài khoản. Vui lòng đăng ký tài khoản thành viên để đặt hàng.'
-    });
-  }
+function rejectRapidOrders(accountPhone) {
+  const recent = db.prepare(`
+    SELECT 1 FROM don_hang
+    WHERE so_dien_thoai = ? AND datetime(ngay_tao) >= datetime('now', '-15 seconds')
+  `).get(accountPhone);
+  if (recent) throw new OrderError('Bạn vừa tạo đơn hàng cách đây ít giây. Vui lòng chờ 15 giây trước khi đặt đơn tiếp theo.', 429);
+}
 
-  // 3. CHỐNG SPAWNER/BOT TOOL: Không cho phép tạo đơn liên tục trong 15 giây
-  try {
-    const recent = db.prepare(`
-      SELECT COUNT(*) as count FROM don_hang 
-      WHERE so_dien_thoai = ? AND datetime(ngay_tao) >= datetime('now', '-15 seconds')
-    `).get(targetPhone);
-    if (recent && recent.count > 0) {
-      return res.status(429).json({
-        success: false,
-        message: 'Bạn vừa tạo đơn hàng cách đây ít giây. Vui lòng chờ 15 giây trước khi đặt đơn tiếp theo.'
-      });
-    }
-  } catch (rateErr) {
-    // Không chặn nếu sqlite datetime syntax gặp lỗi múi giờ cục bộ
+// Người nhận có thể khác chủ tài khoản; địa chỉ phải đủ số nhà, quận/huyện và tỉnh/thành
+function readDelivery(body, user) {
+  const street = clean(body.address ?? body.diaChi, MAX_ADDRESS_LENGTH);
+  const district = clean(body.district ?? body.quanHuyen, MAX_AREA_LENGTH);
+  const city = clean(body.city ?? body.tinhThanh, MAX_AREA_LENGTH);
+  if (!street || !district || !city) {
+    throw new OrderError('Vui lòng nhập đủ địa chỉ, quận/huyện và tỉnh/thành phố nhận hàng.');
   }
-
-  const voucherCode = String(ord.voucherCode || ord.maVoucher || '').toUpperCase().trim();
-  const priced = priceItemsFromDb(ord.items || ord.danhSachSanPham);
-  if (priced.error) {
-    return res.status(400).json({ success: false, message: priced.error });
-  }
-  const { subtotal } = priced;
-  const productDiscount = maxProductDiscount(voucherCode, subtotal);
-  const clientTotal = Number(ord.total ?? ord.tongTien);
-  const lowestTotal = Math.max(0, subtotal - productDiscount);
-  if (!Number.isFinite(clientTotal) || clientTotal < lowestTotal || clientTotal > subtotal + MAX_SHIPPING_FEE) {
-    return res.status(400).json({ success: false, message: 'Tổng tiền đơn hàng không khớp giá hiện tại. Vui lòng tải lại trang và thử lại.' });
-  }
-
-  const id = generateUniqueOrderId();
-
-  const methodMap = {
-    cod: 'Thanh toán khi nhận hàng (COD)',
-    vietqr: 'Chuyển khoản VietQR',
-    banking: 'Chuyển khoản VietQR',
-    momo: 'Ví MoMo',
+  const phone = String(body.phone || user.so_dien_thoai).replace(/[\s.-]/g, '');
+  if (!PHONE_PATTERN.test(phone)) throw new OrderError('Số điện thoại người nhận không hợp lệ.');
+  return {
+    name: clean(body.customerName ?? body.tenKhachHang, MAX_NAME_LENGTH) || user.ho_ten,
+    phone,
+    address: `${street}, ${district}, ${city}`,
+    note: clean(body.note ?? body.ghiChu, MAX_NOTE_LENGTH),
   };
-  const paymentMethod = methodMap[ord.paymentMethod] || methodMap[ord.phuongThucThanhToan] || ord.paymentMethod || ord.phuongThucThanhToan || 'Thanh toán khi nhận hàng (COD)';
+}
+
+function insertOrder({ user, delivery, quote, paymentMethod }) {
+  const id = generateUniqueOrderId();
   // Trạng thái ban đầu do server quyết định, không tin dữ liệu khách gửi
-  const status = ord.paymentMethod === 'vietqr' ? AWAITING_QR_STATUS : DEFAULT_STATUS;
-  const customerName = user.ho_ten || ord.customerName || ord.tenKhachHang || 'Hội viên Nét.';
-
-  const insertSql = `
+  const isQr = paymentMethod === 'vietqr';
+  const status = isQr ? AWAITING_QR_STATUS : DEFAULT_STATUS;
+  db.prepare(`
     INSERT INTO don_hang (
-      ma_don_hang, ten_khach_hang, so_dien_thoai, dia_chi, ghi_chu, phuong_thuc_thanh_toan,
-      danh_sach_san_pham, tam_tinh, tien_giam, tong_tien, trang_thai, ma_voucher, ma_nguoi_dung
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `;
-
-  db.prepare(insertSql).run(
-    id,
-    customerName,
-    targetPhone,
-    ord.address || ord.diaChi || user.dia_chi || '',
-    ord.note || ord.ghiChu || '',
-    paymentMethod,
-    JSON.stringify(ord.items || ord.danhSachSanPham || []),
-    subtotal,
-    productDiscount,
-    clientTotal,
-    status,
-    voucherCode,
-    user.id
+      ma_don_hang, ten_khach_hang, so_dien_thoai, sdt_nguoi_nhan, dia_chi, ghi_chu, phuong_thuc_thanh_toan,
+      danh_sach_san_pham, tam_tinh, phi_van_chuyen, tien_giam, tong_tien, trang_thai, ma_voucher, ma_nguoi_dung,
+      han_thanh_toan, da_tru_kho
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+  `).run(
+    id, delivery.name, user.so_dien_thoai, delivery.phone, delivery.address, delivery.note,
+    PAYMENT_METHOD_LABELS.get(paymentMethod) || paymentMethod,
+    JSON.stringify(quote.lines), quote.subtotal, quote.shippingFee, quote.discount, quote.total, status, quote.voucherCode, user.id,
+    isQr ? deadlineAfter(MANUAL_PAYMENT_WINDOW_MS) : null, // có link payOS thì rút ngắn khi tạo link xong
   );
+  return id;
+}
 
-  if (status === AWAITING_QR_STATUS) {
-    await attachPayosPayment(req, id, {
-      total: clientTotal,
-      customerName,
-      phone: targetPhone,
-    });
+// POST /api/orders - khách chọn sản phẩm, phiên bản, số lượng; mọi số tiền do server tính
+router.post('/', async (req, res) => {
+  const body = req.body || {};
+  const user = requireAccount(req);
+  rejectRapidOrders(user.so_dien_thoai);
+
+  const delivery = readDelivery(body, user);
+  const paymentMethod = clean(body.paymentMethod ?? body.phuongThucThanhToan, MAX_METHOD_LENGTH) || 'cod';
+  const quote = quoteOrder({
+    items: body.items ?? body.danhSachSanPham,
+    shippingMethod: body.shippingMethod,
+    voucherCode: body.voucherCode ?? body.maVoucher,
+    customerPhone: user.so_dien_thoai,
+  });
+  // Không dùng tổng tiền khách gửi, chỉ so để khách không bị tính khác số tiền đang hiển thị
+  if (Number(body.total ?? body.tongTien) !== quote.total) {
+    throw new OrderError('Tổng tiền đơn hàng không khớp giá hiện tại. Vui lòng tải lại trang và thử lại.');
   }
 
-  const created = db.prepare('SELECT * FROM don_hang WHERE ma_don_hang = ?').get(id);
+  const id = withTransaction(() => {
+    reserveStock(quote.lines);
+    return insertOrder({ user, delivery, quote, paymentMethod });
+  });
+
+  if (paymentMethod === 'vietqr') {
+    await attachPayosPayment(req, id, { total: quote.total, customerName: delivery.name, phone: delivery.phone });
+  }
+  const created = findOrder(id);
+  if (!created) throw new OrderError('Đơn hàng đã bị cửa hàng xóa. Vui lòng liên hệ hotline.', 409);
   res.status(201).json(formatOrder(created));
 });
 
-// PUT /api/orders/:id/status
-router.put('/:id/status', (req, res) => {
-  const rawId = req.params.id;
-  const cleanId = rawId.replace(/^#+/, '');
-  const status = req.body.status || req.body.trangThai;
-
-  db.prepare('UPDATE don_hang SET trang_thai = ? WHERE ma_don_hang = ? OR ma_don_hang = ?').run(status, cleanId, '#' + cleanId);
-  const updated = db.prepare('SELECT * FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').get(cleanId, '#' + cleanId);
-  if (!updated) {
-    return res.status(404).json({ message: 'Không tìm thấy đơn hàng để cập nhật' });
+// POST /api/orders/:id/cancel - khách tự hủy đơn của mình khi cửa hàng chưa xử lý
+router.post('/:id/cancel', requireCustomer, (req, res) => {
+  const row = findOrder(req.params.id);
+  if (!row || row.so_dien_thoai !== req.customer.sub) throw new OrderError('Không tìm thấy đơn hàng.', 404);
+  if (!canCustomerCancel(row)) {
+    throw new OrderError('Đơn hàng đã được xử lý, đã thanh toán hoặc đã hủy nên không thể tự hủy. Vui lòng liên hệ hotline.', 409);
   }
-  const formatted = formatOrder(updated);
-  if (formatted.statusCode === 'cancelled') cancelPayosLinkOf(updated);
-  res.json(formatted);
+  const reason = clean(req.body?.reason, MAX_NOTE_LENGTH) || 'Khách hàng yêu cầu hủy';
+  res.json(formatOrder(changeStatus(row, statusLabelOf('cancelled'), reason)));
 });
 
-// DELETE /api/orders/:id
+// PUT /api/orders/:id/status - admin (guardWrites đã chặn)
+router.put('/:id/status', (req, res) => {
+  const label = statusLabelOf(String(req.body?.status || req.body?.trangThai || ''));
+  if (!label) throw new OrderError('Trạng thái đơn hàng không hợp lệ.');
+  const row = findOrder(req.params.id);
+  if (!row) throw new OrderError('Không tìm thấy đơn hàng để cập nhật', 404);
+  res.json(formatOrder(changeStatus(row, label)));
+});
+
+// DELETE /api/orders/:id - admin. Đơn chưa giao thì trả hàng về kho
 router.delete('/:id', (req, res) => {
-  const rawId = req.params.id;
-  const cleanId = rawId.replace(/^#+/, '');
-  cancelPayosLinkOf(db.prepare('SELECT * FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').get(cleanId, '#' + cleanId));
-  db.prepare('DELETE FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').run(cleanId, '#' + cleanId);
-  res.json({ success: true, id: cleanId });
+  const row = findOrder(req.params.id);
+  if (row) deleteOrder(row);
+  res.json({ success: true, id: req.params.id.replace(/^#+/, '') });
+});
+
+// Lỗi nghiệp vụ trả thông báo cho người dùng; lỗi khác chuyển cho error handler chung
+router.use((err, req, res, next) => {
+  if (!(err instanceof OrderError)) return next(err);
+  res.status(err.status).json({ success: false, message: err.message });
 });
 
 export default router;

@@ -1,20 +1,25 @@
 import React, { useState } from 'react';
 import Icon from './Icon.jsx';
-import { formatVND } from '../utils/formatters.js';
+import { formatDateTime, formatVND } from '../utils/formatters.js';
+import { cartItemLabel } from '../utils/cart.js';
 import PaymentQrBox from './PaymentQrBox.jsx';
+
+// Số bước đã hoàn thành trên thanh tiến trình theo mã trạng thái của server
+const ORDER_STEPS_DONE = { pending: 1, pending_qr: 1, processing: 2, shipping: 3, delivered: 4 };
 
 export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) {
   if (!isOpen || !order) return null;
 
-  const isCancelled = order.status === "Đã hủy";
-  const canCancel = order.status === "Chờ xác nhận";
+  const isCancelled = order.statusCode === "cancelled";
+  const isDelivered = order.statusCode === "delivered";
+  const stepsDone = ORDER_STEPS_DONE[order.statusCode] || 1;
 
   const steps = [
-    { label: "Đặt hàng", desc: "Đã tiếp nhận đơn", done: true },
-    { label: "Xác nhận", desc: isCancelled ? "Đơn đã bị hủy" : "nét. đã duyệt", done: !isCancelled },
-    { label: "Vận chuyển", desc: "Đang giao nhanh 2h", done: order.status === "Đang vận chuyển" || order.status === "Giao thành công" },
-    { label: "Thành công", desc: "Đã nhận hàng", done: order.status === "Giao thành công" }
-  ];
+    { label: "Đặt hàng", desc: "Đã tiếp nhận đơn" },
+    { label: "Xác nhận", desc: stepsDone > 1 ? "nét. đã duyệt" : "Chờ nét. xác nhận" },
+    { label: "Vận chuyển", desc: "Đang giao hàng" },
+    { label: "Thành công", desc: "Đã nhận hàng" }
+  ].map((step, i) => ({ ...step, done: i < stepsDone }));
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
@@ -27,14 +32,14 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
               <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
                 isCancelled
                   ? "bg-rose-100 text-rose-700"
-                  : order.status === "Giao thành công"
+                  : isDelivered
                   ? "bg-emerald-100 text-emerald-700"
                   : "bg-amber-100 text-amber-800"
               }`}>
                 {order.status}
               </span>
             </div>
-            <p className="text-xs text-[#707783] mt-0.5">Đặt ngày: {order.date} lúc {order.time}</p>
+            <p className="text-xs text-[#707783] mt-0.5">Đặt lúc: {formatDateTime(order.createdAt)}</p>
           </div>
           <button
             onClick={onClose}
@@ -81,7 +86,7 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
               {order.customer?.fullName} · {order.customer?.phone}
             </div>
             <div className="text-[#707783]">
-              {order.customer?.address}, {order.customer?.district}, {order.customer?.city}
+              {order.customer?.address}
             </div>
             {order.customer?.note && (
               <div className="text-[11px] text-amber-700 bg-amber-50 p-2 rounded">
@@ -100,7 +105,7 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
                   <div>
                     <div className="font-bold text-[#141923]">{it.name}</div>
                     <div className="text-[11px] text-[#707783]">
-                      Phân loại: {it.selectedColor} · {it.selectedStorage}
+                      Phân loại: {cartItemLabel(it) || "Tiêu chuẩn"}
                     </div>
                     <div className="text-[11px] text-[#0275A9] font-semibold">
                       SL: {it.quantity} x {formatVND(it.price)}
@@ -125,10 +130,10 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
               <span>Phí vận chuyển:</span>
               <span>{order.shippingFee ? formatVND(order.shippingFee) : "Miễn phí (0₫)"}</span>
             </div>
-            {order.discountAmount > 0 && (
+            {order.discount > 0 && (
               <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Giảm giá voucher:</span>
-                <span>-{formatVND(order.discountAmount)}</span>
+                <span>Giảm giá voucher{order.voucherCode && ` (${order.voucherCode})`}:</span>
+                <span>-{formatVND(order.discount)}</span>
               </div>
             )}
             <div className="flex justify-between text-[#141923] font-bold text-sm pt-2 border-t border-[#E5E8EC]">
@@ -140,7 +145,7 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
 
         {/* Footer Actions */}
         <div className="pt-4 border-t border-[#E5E8EC] flex justify-between items-center gap-3">
-          {canCancel ? (
+          {order.canCancel ? (
             <button
               onClick={() => {
                 if (window.confirm("Bạn có chắc chắn muốn hủy đơn hàng này không?")) {
@@ -153,7 +158,7 @@ export function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReor
             </button>
           ) : (
             <span className="text-xs text-[#707783]">
-              {isCancelled ? "Đơn đã đóng" : "Đang xử lý"}
+              {isCancelled ? "Đơn đã đóng" : order.status}
             </span>
           )}
 

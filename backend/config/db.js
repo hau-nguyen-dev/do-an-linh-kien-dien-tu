@@ -134,6 +134,7 @@ const STATUS_LABELS = {
   'Đã giao': 'Đã giao hàng',
   'Đã giao hàng': 'Đã giao hàng',
   'Đã giao hàng thành công': 'Đã giao hàng',
+  'Đã hoàn thành': 'Đã giao hàng',
   cancelled: 'Đã hủy',
   'Đã hủy': 'Đã hủy',
 };
@@ -152,10 +153,22 @@ const STATUS_CODES = {
   'Đã giao hàng': 'delivered',
   'Đã giao': 'delivered',
   'Đã giao hàng thành công': 'delivered',
+  'Đã hoàn thành': 'delivered',
   delivered: 'delivered',
   'Đã hủy': 'cancelled',
   cancelled: 'cancelled',
 };
+
+/** Nhãn chuẩn để lưu vào CSDL từ mã hoặc nhãn bất kỳ; undefined nếu không phải trạng thái hợp lệ. */
+export const statusLabelOf = (status) => (Object.hasOwn(STATUS_LABELS, status) ? STATUS_LABELS[status] : undefined);
+
+/** Mã trạng thái (pending, cancelled...) bất kể CSDL đang lưu mã hay nhãn. */
+export const statusCodeOf = (status) => STATUS_CODES[status] || 'pending';
+
+// Khách chỉ tự hủy được khi cửa hàng chưa xử lý và chưa nhận tiền.
+// Tra thẳng STATUS_CODES: trạng thái lạ của đơn cũ không được coi là đang chờ
+const CUSTOMER_CANCELLABLE = new Set(['pending', 'pending_qr']);
+export const canCustomerCancel = (row) => CUSTOMER_CANCELLABLE.has(STATUS_CODES[row.trang_thai]) && !row.da_thanh_toan;
 
 export function formatOrder(row) {
   if (!row) return null;
@@ -163,7 +176,8 @@ export function formatOrder(row) {
   const cleanId = (row.ma_don_hang || '').replace(/^#+/, '');
   const rawStatus = row.trang_thai || 'Chờ xác nhận';
   const statusLabel = STATUS_LABELS[rawStatus] || rawStatus;
-  const statusCode = STATUS_CODES[rawStatus] || 'pending';
+  const statusCode = statusCodeOf(rawStatus);
+  const recipientPhone = row.sdt_nguoi_nhan || row.so_dien_thoai;
 
   const rawMethod = row.phuong_thuc_thanh_toan || '';
   const isVietQR = rawMethod.toLowerCase().includes('vietqr') || rawMethod.toLowerCase().includes('chuyển khoản') || rawMethod.toLowerCase().includes('qr') || rawMethod.toLowerCase().includes('banking');
@@ -178,7 +192,8 @@ export function formatOrder(row) {
     tenKhachHang: row.ten_khach_hang,
     customerName: row.ten_khach_hang,
     soDienThoai: row.so_dien_thoai,
-    phone: row.so_dien_thoai,
+    phone: row.so_dien_thoai, // tài khoản đặt hàng; số để gọi giao hàng là recipientPhone
+    recipientPhone,
     diaChi: row.dia_chi,
     address: row.dia_chi,
     ghiChu: row.ghi_chu || '',
@@ -186,7 +201,7 @@ export function formatOrder(row) {
     customer: {
       fullName: row.ten_khach_hang,
       name: row.ten_khach_hang,
-      phone: row.so_dien_thoai,
+      phone: recipientPhone,
       address: row.dia_chi,
       note: row.ghi_chu || '',
     },
@@ -199,11 +214,13 @@ export function formatOrder(row) {
     subtotal: row.tam_tinh,
     tienGiam: row.tien_giam || 0,
     discount: row.tien_giam || 0,
+    shippingFee: row.phi_van_chuyen || 0,
     tongTien: row.tong_tien,
     total: row.tong_tien,
     trangThai: statusLabel,
     status: statusLabel,
     statusCode,
+    canCancel: canCustomerCancel(row),
     lyDoHuy: row.ly_do_huy,
     cancelReason: row.ly_do_huy,
     ngayTao: row.ngay_tao,
@@ -215,6 +232,7 @@ export function formatOrder(row) {
     isVerifiedUser: true,
     isPaid: Boolean(row.da_thanh_toan),
     paidAt: row.thoi_gian_thanh_toan || null,
+    paymentDeadline: row.han_thanh_toan || null,
     bankTransactionId: row.ma_giao_dich_ngan_hang || '',
     // Tài khoản nhận tiền + nội dung chuyển khoản do payOS cấp riêng cho đơn (null nếu đơn dùng QR thủ công)
     payos: safeJsonParse(row.payos_thong_tin, null),
@@ -223,11 +241,25 @@ export function formatOrder(row) {
   };
 }
 
+/** Chạy fn trong một transaction: lỗi giữa chừng thì không thay đổi nào được ghi. */
+export function withTransaction(fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/** Trả về true nếu vừa thêm cột (để chỉ điền dữ liệu ban đầu đúng một lần). */
 function addColumnIfMissing(table, column, definition) {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all();
-  if (!cols.some((c) => c.name === column)) {
-    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
-  }
+  if (cols.some((c) => c.name === column)) return false;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition};`);
+  return true;
 }
 
 try {
@@ -237,6 +269,19 @@ try {
   addColumnIfMissing('don_hang', 'ma_giao_dich_ngan_hang', 'TEXT');
   addColumnIfMissing('don_hang', 'payos_thong_tin', 'TEXT');
   addColumnIfMissing('don_hang', 'payos_canh_bao', 'TEXT');
+  // 1 = đơn đang giữ hàng trong kho. Đơn cũ là 0 nên khi hủy không cộng khống tồn kho
+  addColumnIfMissing('don_hang', 'da_tru_kho', 'INTEGER DEFAULT 0');
+  addColumnIfMissing('don_hang', 'sdt_nguoi_nhan', 'TEXT');
+  addColumnIfMissing('don_hang', 'phi_van_chuyen', 'INTEGER DEFAULT 0');
+  // Chuỗi ISO (UTC); NULL = không tự hủy (COD, đơn cũ, đơn admin mở lại)
+  addColumnIfMissing('don_hang', 'han_thanh_toan', 'TEXT');
+  // Hai mã mẫu ghi điều kiện trong mô tả nhưng trước đây không được kiểm tra
+  if (addColumnIfMissing('ma_giam_gia', 'giam_toi_da', 'INTEGER')) {
+    db.exec("UPDATE ma_giam_gia SET giam_toi_da = 1000000 WHERE ma_voucher = 'NETVIP' AND loai_giam_gia = 'percent'");
+  }
+  if (addColumnIfMissing('ma_giam_gia', 'chi_khach_moi', 'INTEGER DEFAULT 0')) {
+    db.exec("UPDATE ma_giam_gia SET chi_khach_moi = 1 WHERE ma_voucher = 'NETNEW'");
+  }
 } catch (e) {
   console.warn('[DB Migration Notice]', e.message);
 }

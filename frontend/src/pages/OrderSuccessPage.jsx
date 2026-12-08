@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { formatVND } from '../utils/formatters.js';
+import { cartItemLabel } from '../utils/cart.js';
 import PaymentQrBox from '../components/PaymentQrBox.jsx';
 
 export function OrderSuccessPage({ orderId, orders, onNavigate }) {
-  const order = orders.find((o) => o.orderId === orderId) || orders[0];
+  const order = orders.find((o) => o.orderId === orderId);
 
   if (!order) {
     return (
@@ -42,7 +43,7 @@ export function OrderSuccessPage({ orderId, orders, onNavigate }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[#707783]">
           <div>Người nhận: <span className="text-[#141923] font-medium">{order.customer.fullName}</span></div>
           <div>Số điện thoại: <span className="text-[#141923] font-medium">{order.customer.phone}</span></div>
-          <div className="sm:col-span-2">Địa chỉ: <span className="text-[#141923] font-medium">{order.customer.address}, {order.customer.district}, {order.customer.city}</span></div>
+          <div className="sm:col-span-2">Địa chỉ: <span className="text-[#141923] font-medium">{order.customer.address}</span></div>
         </div>
 
         <div className="pt-3 border-t border-[#E5E8EC]">
@@ -50,7 +51,7 @@ export function OrderSuccessPage({ orderId, orders, onNavigate }) {
           <div className="divide-y divide-[#E5E8EC]">
             {order.items.map((item) => (
               <div key={item.cartItemId} className="py-2 flex justify-between items-center">
-                <span className="font-medium text-[#141923]">{item.name} × {item.quantity}</span>
+                <span className="font-medium text-[#141923]">{item.name}{cartItemLabel(item) && ` (${cartItemLabel(item)})`} × {item.quantity}</span>
                 <span className="text-[#0275A9] font-bold">{formatVND(item.price * item.quantity)}</span>
               </div>
             ))}

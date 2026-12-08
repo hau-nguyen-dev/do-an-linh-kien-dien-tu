@@ -1,6 +1,7 @@
 import React from 'react';
 import Icon from './Icon.jsx';
 import { formatVND } from '../utils/formatters.js';
+import { cartItemLabel } from '../utils/cart.js';
 
 export function CartDrawer({
   isOpen,
@@ -76,7 +77,7 @@ export function CartDrawer({
                 <div className="flex-1 min-w-0">
                   <h4 className="text-xs font-bold text-[#141923] truncate">{item.name}</h4>
                   <div className="text-[11px] text-[#707783] mt-0.5">
-                    {item.selectedColor} · {item.selectedStorage}
+                    {cartItemLabel(item)}
                   </div>
                   <div className="text-xs text-[#0275A9] font-bold mt-1">
                     {formatVND(item.price)}

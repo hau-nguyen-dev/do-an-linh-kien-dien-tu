@@ -14,6 +14,7 @@ import authRoutes from './routes/authRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
 import { ensureAdminSeed, guardWrites } from './middleware/adminAuth.js';
+import { startOrderExpiry } from './services/orders.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,6 +28,7 @@ if (process.env.TRUST_PROXY) {
   app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
 }
 ensureAdminSeed();
+startOrderExpiry();
 
 // Middleware & CORS PNA Support (Ho tro file:/// va localhost)
 app.use((req, res, next) => {

@@ -12,6 +12,16 @@ export function formatVND(amount) {
 }
 
 /**
+ * Ngày giờ Việt Nam từ thời gian SQLite (UTC, dạng "2026-12-09 01:30:00") hoặc chuỗi ISO
+ */
+export function formatDateTime(value) {
+  const text = String(value || '');
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d/.test(text) ? `${text.replace(' ', 'T')}Z` : text);
+  if (Number.isNaN(date.getTime())) return text;
+  return date.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+/**
  * Tạo mã đơn hàng ngẫu nhiên duy nhất định dạng NET-XXXXX
  */
 export function generateOrderId() {

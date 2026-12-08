@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
-import { db, safeJsonParse } from '../config/db.js';
+import { db, safeJsonParse, statusCodeOf } from '../config/db.js';
 import { createFailureLimiter } from '../middleware/failureLimiter.js';
+import { findOrder } from '../services/orders.js';
 import {
   confirmWebhookUrl, getPublicBaseUrl, isPayosConfigured, isSuccessfulPayment, orderIdFromPayosCode, verifyWebhook,
 } from '../services/payos.js';
@@ -119,23 +120,23 @@ router.delete('/qr-image', (req, res) => {
 
 // ---------------------------------------------------------------- trạng thái thanh toán
 
-function findOrder(rawId) {
-  const cleanId = String(rawId || '').replace(/^#+/, '');
-  return db.prepare('SELECT * FROM don_hang WHERE ma_don_hang = ? OR ma_don_hang = ?').get(cleanId, '#' + cleanId);
-}
-
-// GET /api/payment/status/:orderId - công khai, chỉ trả cờ đã thanh toán
+// GET /api/payment/status/:orderId - công khai, chỉ trả cờ đã thanh toán / đã hủy
 router.get('/status/:orderId', (req, res) => {
   const order = findOrder(req.params.orderId);
   if (!order) return res.status(404).json({ message: 'Không tìm thấy đơn hàng' });
-  res.json({ orderId: order.ma_don_hang.replace(/^#+/, ''), paid: Boolean(order.da_thanh_toan), status: order.trang_thai });
+  res.json({
+    orderId: order.ma_don_hang.replace(/^#+/, ''),
+    paid: Boolean(order.da_thanh_toan),
+    cancelled: statusCodeOf(order.trang_thai) === 'cancelled',
+    status: order.trang_thai,
+  });
 });
 
 // POST /api/payment/orders/:id/confirm - admin xác nhận đã nhận tiền (sau khi đối chiếu sao kê ngân hàng)
 router.post('/orders/:id/confirm', (req, res) => {
   const order = findOrder(req.params.id);
   if (!order) return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng' });
-  if (order.trang_thai === 'Đã hủy') {
+  if (statusCodeOf(order.trang_thai) === 'cancelled') {
     return res.status(409).json({ success: false, message: 'Đơn hàng đã hủy, không thể xác nhận thanh toán.' });
   }
   if (order.da_thanh_toan) {
@@ -193,7 +194,7 @@ router.post('/payos-webhook', (req, res) => {
     return res.json({ success: true });
   }
 
-  if (order.trang_thai === 'Đã hủy' || Number(data.amount) !== Number(order.tong_tien)) {
+  if (statusCodeOf(order.trang_thai) === 'cancelled' || Number(data.amount) !== Number(order.tong_tien)) {
     // Cần người xử lý: khách chuyển cho đơn đã hủy hoặc sai số tiền. Không tự đánh dấu đã thanh toán.
     flagForReview(order, `Nhận ${data.amount}đ, đơn cần ${order.tong_tien}đ, trạng thái "${order.trang_thai}"`, data);
     return res.json({ success: true });

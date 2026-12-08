@@ -380,43 +380,27 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
     return `${base} · ${spec}`;
   }, [product.fullName, product.name, selectedGroupOptions, selectedStorage]);
 
-  const comboName = displayGroups.map((g, idx) => selectedGroupOptions[idx] || g.options?.[0]?.name).filter(Boolean).join(" · ");
+  const selectedOptions = {
+    variantId: currentVariant?.id || "",
+    color: selectedGroupOptions[0] || "",
+    storage: selectedGroupOptions[1] || "",
+  };
 
   const handleBuyNow = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, {
-      variant: comboName,
-      color: selectedGroupOptions[0] || "",
-      storage: selectedGroupOptions[1] || "",
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
-      img: activeImg,
-      quantity,
-    });
+    onAddToCart(product, { ...selectedOptions, quantity });
     onNavigate("#/checkout");
   };
 
   const handleAddToCartWithVariant = () => {
     if (isOutOfStock) return;
-    onAddToCart(product, {
-      variant: comboName,
-      color: selectedGroupOptions[0] || "",
-      storage: selectedGroupOptions[1] || "",
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
-      img: activeImg,
-      quantity,
-    });
+    onAddToCart(product, { ...selectedOptions, quantity });
   };
 
   const handleConfirmInstallment = (installmentInfo) => {
     if (isOutOfStock) return;
     onAddToCart(product, {
-      variant: comboName,
-      color: selectedColor,
-      storage: selectedStorage?.label,
-      price: finalPrice,
-      priceDiff: currentVariant?.priceDiff || 0,
+      ...selectedOptions,
       quantity: 1,
       installment: installmentInfo,
     });

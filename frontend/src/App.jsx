@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 // Data & Utils & Services
 import { parseRoute } from './utils/router.js';
 import { getStorage, setStorage } from './utils/storage.js';
+import { buildCartItem, mergeCartItems, repriceCart } from './utils/cart.js';
 import { API_CONFIG } from './services/api.js';
 import { productService } from './services/productService.js';
 import { reviewService } from './services/reviewService.js';
@@ -55,7 +56,8 @@ export function App() {
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
-  const [cart, setCart] = useState(() => getStorage("net_cart", []));
+  const [savedCart, setCart] = useState(() => getStorage("net_cart", []));
+  const cart = useMemo(() => repriceCart(savedCart, products), [savedCart, products]);
   const [wishlist, setWishlist] = useState(() => getStorage("net_wishlist", []));
   const [orders, setOrders] = useState([]);
   const [currentUser, setCurrentUser] = useState(() => (authService.hasSession() ? getStorage("net_user", null) : null));
@@ -132,32 +134,39 @@ export function App() {
   }, [currentUser?.phone]);
 
   // Trả về đơn do server tạo (mã đơn do server cấp). Lỗi được ném lên để trang thanh toán hiển thị.
-  const handleAddOrder = async (newOrder) => {
+  // Server tự tính giá; total chỉ để server đối chiếu với số tiền khách đang thấy.
+  const handleAddOrder = async ({ customer, items, voucherCode, total }) => {
     const created = await orderService.createOrder({
-      customerName: newOrder.customer?.fullName || newOrder.customerName || 'Khách vãng lai',
-      phone: newOrder.customer?.phone || newOrder.phone || '',
-      address: newOrder.customer?.address || newOrder.address || '',
-      note: newOrder.customer?.note || newOrder.note || '',
-      paymentMethod: newOrder.paymentMethod,
-      items: newOrder.items,
-      subtotal: newOrder.subtotal,
-      discount: newOrder.discountAmount || 0,
-      total: newOrder.total,
-      status: newOrder.status,
+      customerName: customer.fullName,
+      phone: customer.phone,
+      address: customer.address,
+      district: customer.district,
+      city: customer.city,
+      note: customer.note,
+      paymentMethod: customer.paymentMethod,
+      shippingMethod: customer.shippingMethod,
+      items: items.map(({ id, name, variantId, selectedColor, selectedStorage, quantity }) => (
+        { id, name, variantId, selectedColor, selectedStorage, quantity }
+      )),
+      voucherCode,
+      total,
     });
     setOrders((prev) => [created, ...prev]);
     return created;
   };
 
-  const handleCancelOrder = (orderId, reason) => {
-    setOrders((prev) =>
-      prev.map((o) => (o.orderId === orderId ? { ...o, status: "Đã hủy", cancelReason: reason } : o))
-    );
-    showToast(`Đã hủy thành công đơn hàng #${orderId}`, "info");
+  const handleCancelOrder = async (orderId, reason) => {
+    try {
+      const cancelled = await orderService.cancelOrder(orderId, reason);
+      setOrders((prev) => prev.map((o) => (o.orderId === orderId ? cancelled : o)));
+      showToast(`Đã hủy thành công đơn hàng #${orderId}`, "info");
+    } catch (err) {
+      showToast(err.message || "Không thể hủy đơn hàng. Vui lòng thử lại!", "info");
+    }
   };
 
   const handleReorder = (items) => {
-    setCart((prev) => [...prev, ...items]);
+    setCart((prev) => mergeCartItems(prev, items));
     setIsCartOpen(true);
     showToast("Đã thêm các sản phẩm vào giỏ hàng!", "success");
   };
@@ -181,7 +190,7 @@ export function App() {
     }
   };
 
-  useEffect(() => setStorage("net_cart", cart), [cart]);
+  useEffect(() => setStorage("net_cart", savedCart), [savedCart]);
   useEffect(() => setStorage("net_wishlist", wishlist), [wishlist]);
   useEffect(() => setStorage("net_orders", orders), [orders]);
   useEffect(() => setStorage("net_user", currentUser), [currentUser]);
@@ -219,38 +228,8 @@ export function App() {
 
   // 4. CART INTERACTIONS
   const addToCart = (product, options = {}) => {
-    const selectedColor = options.color || (product.colors && product.colors[0]?.name) || "Tiêu chuẩn";
-    const selectedStorage = options.storage || (product.storageOptions && product.storageOptions[0]?.label) || "Tiêu chuẩn";
-    const priceDiff = options.priceDiff || 0;
-    const finalPrice = product.price + priceDiff;
-    const cartItemId = `${product.id}-${selectedColor}-${selectedStorage}`;
-
-    setCart((prevCart) => {
-      const existing = prevCart.find((item) => item.cartItemId === cartItemId);
-      if (existing) {
-        return prevCart.map((item) =>
-          item.cartItemId === cartItemId
-            ? { ...item, quantity: item.quantity + (options.quantity || 1) }
-            : item
-        );
-      }
-      return [
-        ...prevCart,
-        {
-          cartItemId,
-          id: product.id,
-          name: product.name,
-          fullName: product.fullName || product.name,
-          price: finalPrice,
-          originalPrice: product.originalPrice + priceDiff,
-          img: product.img,
-          selectedColor,
-          selectedStorage,
-          quantity: options.quantity || 1,
-        },
-      ];
-    });
-
+    const item = buildCartItem(product, options);
+    setCart((prev) => mergeCartItems(prev, [item]));
     showToast(`Đã thêm "${product.name}" vào giỏ hàng!`);
   };
 
@@ -432,6 +411,7 @@ export function App() {
             onAddOrder={handleAddOrder}
             onShowToast={showToast}
             selectedVoucherCode={selectedVoucherCode}
+            onVoucherRemoved={() => setSelectedVoucherCode("")}
             onOpenVoucherModal={() => setIsVoucherModalOpen(true)}
           />
         )}
@@ -482,7 +462,8 @@ export function App() {
         onClose={() => setIsVoucherModalOpen(false)}
         onSelectVoucher={(code) => {
           setSelectedVoucherCode(code);
-          showToast(`Đã áp dụng mã ưu đãi: ${code}!`, "success");
+          // Trang thanh toán mới kiểm tra điều kiện và báo đã áp dụng
+          if (currentRoute.page !== "checkout") showToast(`Đã chọn mã ${code}, áp dụng khi thanh toán.`, "success");
         }}
         cartSubtotal={cartSubtotal}
         currentCode={selectedVoucherCode}

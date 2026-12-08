@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Icon from '../components/Icon.jsx';
 import { formatVND } from '../utils/formatters.js';
-import { applyCoupon } from '../utils/coupon.js';
+import { cartItemLabel } from '../utils/cart.js';
 import { voucherService } from '../services/voucherService.js';
 
-export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onOpenVoucherModal }) {
+export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onVoucherRemoved, onOpenVoucherModal }) {
   const [formData, setFormData] = useState({
     fullName: currentUser?.name || "",
     phone: currentUser?.phone || "",
@@ -32,17 +32,51 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    if (selectedVoucherCode) {
-      setCouponInput(selectedVoucherCode);
-      const res = applyCoupon(selectedVoucherCode, cartSubtotal, formData.shippingMethod === "instant" ? 30000 : 0);
-      if (res.valid) {
-        setAppliedVoucher(res.voucher);
-        setDiscountAmount(res.discountAmount);
-        onShowToast(res.message);
+  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
+  const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
+
+  const latestVoucherRequest = useRef(0);
+
+  const clearVoucher = () => {
+    latestVoucherRequest.current += 1; // bỏ qua kết quả kiểm tra còn đang chờ
+    setAppliedVoucher(null);
+    setDiscountAmount(0);
+    onVoucherRemoved();
+  };
+
+  // Mức giảm luôn do server tính để khớp với lúc tạo đơn
+  const applyCode = async (code, { silent = false } = {}) => {
+    latestVoucherRequest.current += 1;
+    const requestId = latestVoucherRequest.current;
+    const isStale = () => requestId !== latestVoucherRequest.current; // đã có lần kiểm tra mới hơn
+    try {
+      const res = await voucherService.applyVoucher(code, cartSubtotal, shippingFee);
+      if (isStale()) return;
+      if (!res.valid) {
+        clearVoucher();
+        onShowToast(res.message, "info");
+        return;
       }
+      setAppliedVoucher(res.voucher);
+      setDiscountAmount(res.discount);
+      if (!silent) onShowToast(res.message, "success");
+    } catch (err) {
+      if (isStale()) return;
+      clearVoucher();
+      onShowToast(err.message || "Không kiểm tra được mã giảm giá. Vui lòng thử lại!", "info");
     }
-  }, [selectedVoucherCode, cartSubtotal]);
+  };
+
+  useEffect(() => {
+    if (!selectedVoucherCode) return;
+    setCouponInput(selectedVoucherCode);
+    applyCode(selectedVoucherCode);
+  }, [selectedVoucherCode]);
+
+  // Giỏ hàng đổi thì tính lại mức giảm của mã đang dùng
+  useEffect(() => {
+    if (appliedVoucher && cart.length > 0) applyCode(appliedVoucher.code, { silent: true });
+  }, [cartSubtotal, shippingFee]);
 
   const validateField = (name, value) => {
     let err = "";
@@ -67,34 +101,12 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
     return err;
   };
 
-  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
-  const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
-
-  const handleApplyCoupon = async () => {
+  const handleApplyCoupon = () => {
     if (!couponInput.trim()) {
       onShowToast("Vui lòng nhập mã giảm giá", "info");
       return;
     }
-    try {
-      const res = await voucherService.applyVoucher(couponInput.trim(), cartSubtotal);
-      if (res && res.valid) {
-        setAppliedVoucher(res.voucher || { code: res.code, desc: res.message });
-        setDiscountAmount(res.discount || res.discountAmount || 0);
-        onShowToast(res.message, "success");
-        return;
-      }
-    } catch (err) {
-      console.warn("[Checkout] Gọi API voucher thất bại, kiểm tra cục bộ:", err);
-    }
-    // Fallback local
-    const fallbackRes = applyCoupon(couponInput, cartSubtotal, shippingFee);
-    if (fallbackRes.valid) {
-      setAppliedVoucher(fallbackRes.voucher);
-      setDiscountAmount(fallbackRes.discountAmount);
-      onShowToast(fallbackRes.message, "success");
-    } else {
-      onShowToast(fallbackRes.message, "info");
-    }
+    applyCode(couponInput.trim());
   };
 
   const handleSubmitOrder = async (e) => {
@@ -115,23 +127,16 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
       return;
     }
 
-    const newOrder = {
-      date: new Date().toLocaleDateString("vi-VN"),
-      time: new Date().toLocaleTimeString("vi-VN"),
-      customer: { ...formData },
-      items: [...cart],
-      subtotal: cartSubtotal,
-      shippingFee,
-      discountAmount,
-      total: finalTotal,
-      paymentMethod: formData.paymentMethod,
-      status: "Chờ xác nhận",
-    };
-
     setIsSubmitting(true);
     try {
       // Mã đơn do server cấp nên phải chờ server trả về trước khi chuyển trang
-      const created = await onAddOrder(newOrder);
+      const created = await onAddOrder({
+        customer: formData,
+        items: cart,
+        voucherCode: appliedVoucher?.code || "",
+        total: finalTotal,
+      });
+      onVoucherRemoved();
       onClearCart();
       onNavigate(`#/order-success/${created.orderId}`);
     } catch (err) {
@@ -365,7 +370,7 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
                   <div className="flex-1 min-w-0">
                     <div className="font-bold text-[#141923] truncate">{item.name}</div>
                     <div className="text-[11px] text-[#707783]">
-                      SL: {item.quantity} · {item.selectedColor}
+                      SL: {item.quantity}{cartItemLabel(item) && ` · ${cartItemLabel(item)}`}
                     </div>
                   </div>
                   <span className="font-semibold text-[#141923]">{formatVND(item.price * item.quantity)}</span>
@@ -411,8 +416,7 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
                   <button
                     type="button"
                     onClick={() => {
-                      setAppliedVoucher(null);
-                      setDiscountAmount(0);
+                      clearVoucher();
                       onShowToast("Đã hủy áp dụng mã giảm giá", "info");
                     }}
                     className="text-rose-500 hover:underline"
