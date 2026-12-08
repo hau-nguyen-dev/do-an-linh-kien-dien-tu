@@ -7,6 +7,7 @@ import {
   requireAdmin,
 } from '../middleware/adminAuth.js';
 import { createLoginGuard } from '../middleware/failureLimiter.js';
+import { buildReport, isReportRange, listCustomers } from '../services/reports.js';
 
 const router = Router();
 
@@ -53,6 +54,18 @@ router.post('/change-password', requireAdmin, (req, res) => {
   }
   changeAdminPassword(req.admin.sub, newPassword);
   res.json({ success: true, message: 'Đã đổi mật khẩu.' });
+});
+
+// GET /api/admin/reports?range=7d|30d|12m
+router.get('/reports', requireAdmin, (req, res) => {
+  const range = String(req.query.range || '');
+  if (!isReportRange(range)) return res.status(400).json({ message: 'Khoảng thời gian không hợp lệ.' });
+  res.json(buildReport(range));
+});
+
+// GET /api/admin/customers
+router.get('/customers', requireAdmin, (req, res) => {
+  res.json(listCustomers());
 });
 
 export default router;

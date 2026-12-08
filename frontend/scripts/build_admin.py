@@ -3,6 +3,12 @@ sys.stdout.reconfigure(encoding='utf-8')
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Các phần admin viết ở file riêng, được chèn vào trước AdminApp
+ADMIN_PANEL_FILES = ['exportExcel.js', 'ReportsPanel.jsx', 'CustomersPanel.jsx']
+panels_code = '\n'.join(
+    open(os.path.join(ROOT, 'src', 'admin', name), 'r', encoding='utf-8').read() for name in ADMIN_PANEL_FILES
+)
+
 # Read initial data
 with open(os.path.join(ROOT, 'src', 'data', 'products.js'), 'r', encoding='utf-8') as f:
     prod_raw = f.read().lstrip('\ufeff')
@@ -307,6 +313,32 @@ function Icon({ name, className = "w-5 h-5", size = 20 }) {
         <rect x="14" y="3" width="7" height="7" />
         <rect x="3" y="14" width="7" height="7" />
         <path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1" />
+      </>
+    ),
+    "check": <polyline points="20 6 9 17 4 12" />,
+    "download": <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />,
+    "eye": (
+      <>
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+        <circle cx="12" cy="12" r="3" />
+      </>
+    ),
+    "file-text": <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8" />,
+    "grid": <path d="M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z" />,
+    "image": (
+      <>
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="m21 15-5-5L5 21" />
+      </>
+    ),
+    "settings": <path d="M4 6h10M18 6h2M4 12h2M10 12h10M4 18h8M16 18h4M14 4v4M6 10v4M12 16v4" />,
+    "ticket": <path d="M2 9a3 3 0 0 0 0 6v3a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-3a3 3 0 0 1 0-6V6a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1zM13 5v3M13 11v2M13 16v3" />,
+    "trash": <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6M10 11v6M14 11v6" />,
+    "users": (
+      <>
+        <circle cx="9" cy="7" r="4" />
+        <path d="M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M22 21v-2a4 4 0 0 0-3-3.9" />
       </>
     ),
     "log-out": (
@@ -2794,6 +2826,8 @@ function PaymentsPanel({ orders, onOrdersChanged }) {
   );
 }
 
+__ADMIN_PANELS__
+
 function AdminApp({ onLogout }) {
   const [activeTab, setActiveTab] = useState("overview");
   const [orders, setOrders] = useState([]);
@@ -3169,17 +3203,28 @@ function AdminApp({ onLogout }) {
     }
   };
 
-  // KPI Calculations (100% Real SQLite Database)
-  // Doanh thu thực tế: Chỉ tính các đơn đã giao hàng thành công (delivered)
-  const deliveredOrders = orders.filter((o) => o.statusCode === "delivered" || o.status === "Đã giao hàng" || o.status === "Đã giao" || o.status === "Đã giao hàng thành công");
-  const totalRevenue = deliveredOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-  const totalOrdersCount = orders.length;
-  // Đơn cần xử lý gấp: Chờ xác nhận, Chờ thanh toán QR, Đang xử lý
-  const pendingOrdersCount = orders.filter((o) => {
-    const st = o.statusCode || o.status;
-    return ["pending", "pending_qr", "processing", "Chờ xác nhận", "Chờ thanh toán QR", "Đang xử lý"].includes(st);
-  }).length;
-  const inStockCount = products.filter((p) => (p.status || p.trangThai || "active") === "active").length;
+  const pendingOrders = orders.filter((o) => ["pending", "pending_qr", "processing"].includes(o.statusCode));
+  const openOrders = (search) => {
+    setOrderFilter("all");
+    setOrderSearch(search);
+    setActiveTab("orders");
+  };
+  // Đúng danh sách đang hiện ở tab đơn hàng, dùng cho cả bảng lẫn file Excel
+  const visibleOrders = orders
+    .filter((o) => orderFilter === "all" || o.statusCode === orderFilter)
+    .filter((o) => {
+      const keyword = orderSearch.trim().toLowerCase();
+      return [o.id, o.customerName, o.phone, o.recipientPhone].some((text) => String(text || "").toLowerCase().includes(keyword));
+    });
+  const orderSheets = () => [{
+    name: "Đơn hàng",
+    header: ["Mã đơn", "Ngày đặt", "Người nhận", "SĐT nhận", "Địa chỉ", "Sản phẩm", "Tạm tính (đ)", "Phí ship (đ)", "Giảm giá (đ)", "Voucher", "Tổng tiền (đ)", "Thanh toán", "Đã trả tiền", "Trạng thái", "Ghi chú"],
+    rows: visibleOrders.map((o) => [
+      o.id, formatDate(o.createdAt), o.customerName, o.recipientPhone, o.address,
+      o.items.map((it) => `${it.name}${it.variantName ? ` (${it.variantName})` : ""} x${it.quantity}`).join("; "),
+      o.subtotal, o.shippingFee, o.discount, o.voucherCode, o.total, o.paymentMethodLabel, o.isPaid ? "Có" : "Chưa", o.status, o.note,
+    ]),
+  }];
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-[#F5F6F8] text-[#141923]">
@@ -3214,7 +3259,8 @@ function AdminApp({ onLogout }) {
         <nav className="p-4 space-y-1.5 flex-1">
           {[
             { id: "overview", label: "Tổng quan", icon: "layout-dashboard" },
-            { id: "orders", label: "Quản lý đơn hàng", icon: "shopping-bag", badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
+            { id: "orders", label: "Quản lý đơn hàng", icon: "shopping-bag", badge: pendingOrders.length || null },
+            { id: "customers", label: "Khách hàng", icon: "users" },
             { id: "products", label: "Kho sản phẩm", icon: "package" },
             { id: "banners", label: "Chiến dịch & Banner", icon: "image" },
             { id: "vouchers", label: "Mã ưu đãi", icon: "ticket" },
@@ -3277,6 +3323,7 @@ function AdminApp({ onLogout }) {
               {activeTab === "overview" && "Bảng điều khiển Tổng quan"}
               {activeTab === "orders" && "Quản lý Đơn đặt hàng"}
               {activeTab === "products" && "Quản lý Kho sản phẩm"}
+              {activeTab === "customers" && "Khách hàng"}
               {activeTab === "banners" && "Chiến dịch Quảng cáo & Banner Trang chủ"}
               {activeTab === "vouchers" && "Mã khuyến mãi & Voucher"}
               {activeTab === "reviews" && "Kiểm duyệt Nhận xét"}
@@ -3290,7 +3337,7 @@ function AdminApp({ onLogout }) {
             {backendStatus === "online" && (
               <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-full text-xs font-semibold">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Đã kết nối Database SQLite (Port 5000)</span>
+                <span>Đã kết nối máy chủ</span>
               </div>
             )}
             {backendStatus === "offline" && (
@@ -3315,50 +3362,18 @@ function AdminApp({ onLogout }) {
         <div className="p-6 flex-1">
           {activeTab === "overview" && (
             <div className="space-y-6">
-              {/* KPI Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <div className="p-5 bg-white rounded-2xl border border-[#E5E8EC] shadow-2xs">
-                  <div className="flex items-center justify-between text-[#707783] mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider">Doanh thu thực tế</span>
-                    <Icon name="trending-up" className="w-4 h-4 text-emerald-600" />
-                  </div>
-                  <div className="text-2xl font-black text-[#0275A9] tracking-tight">{formatVND(totalRevenue)}</div>
-                  <div className="text-[11px] text-[#707783] mt-1">Đã loại trừ đơn hàng hủy</div>
-                </div>
-
-                <div className="p-5 bg-white rounded-2xl border border-[#E5E8EC] shadow-2xs">
-                  <div className="flex items-center justify-between text-[#707783] mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider">Tổng số đơn hàng</span>
-                    <Icon name="shopping-bag" className="w-4 h-4 text-[#0275A9]" />
-                  </div>
-                  <div className="text-2xl font-black text-[#141923] tracking-tight">{totalOrdersCount} đơn</div>
-                  <div className="text-[11px] text-[#707783] mt-1">Tất cả giao dịch trên hệ thống</div>
-                </div>
-
-                <div className="p-5 bg-white rounded-2xl border border-[#E5E8EC] shadow-2xs">
-                  <div className="flex items-center justify-between text-[#707783] mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider">Đơn cần xử lý gấp</span>
-                    <Icon name="clock" className="w-4 h-4 text-amber-500" />
-                  </div>
-                  <div className="text-2xl font-black text-amber-600 tracking-tight">{pendingOrdersCount} đơn</div>
-                  <div className="text-[11px] text-[#707783] mt-1">Chờ QR & Đang xử lý</div>
-                </div>
-
-                <div className="p-5 bg-white rounded-2xl border border-[#E5E8EC] shadow-2xs">
-                  <div className="flex items-center justify-between text-[#707783] mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider">Sản phẩm trên kệ</span>
-                    <Icon name="package" className="w-4 h-4 text-purple-600" />
-                  </div>
-                  <div className="text-2xl font-black text-[#141923] tracking-tight">{inStockCount} sản phẩm</div>
-                  <div className="text-[11px] text-[#707783] mt-1">Đang kích hoạt bán</div>
-                </div>
-              </div>
+              <ReportsPanel
+                pendingOrdersCount={pendingOrders.length}
+                onOpenOrders={() => openOrders("")}
+                onOpenProducts={() => setActiveTab("products")}
+                onError={(message) => showToast(message, "error")}
+              />
 
               {/* Recent Orders Overview */}
               <div className="bg-white rounded-2xl border border-[#E5E8EC] p-6 shadow-2xs">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <h3 className="font-extrabold text-sm text-[#141923]">Đơn hàng mới nhất cần duyệt</h3>
+                    <h3 className="font-extrabold text-sm text-[#141923]">Đơn cần xử lý mới nhất</h3>
                     <p className="text-xs text-[#707783] mt-0.5">Xử lý ngay để chuyển hàng cho khách</p>
                   </div>
                   <button
@@ -3369,11 +3384,11 @@ function AdminApp({ onLogout }) {
                   </button>
                 </div>
 
-                {orders.length === 0 ? (
-                  <div className="p-8 text-center text-[#707783] text-xs">Chưa có đơn hàng nào được ghi nhận.</div>
+                {pendingOrders.length === 0 ? (
+                  <div className="p-8 text-center text-[#707783] text-xs">Không còn đơn nào cần xử lý.</div>
                 ) : (
                   <div className="divide-y divide-[#E5E8EC]">
-                    {orders.slice(0, 5).map((o) => (
+                    {pendingOrders.slice(0, 5).map((o) => (
                       <div key={o.id} className="py-3 flex items-center justify-between gap-4 text-xs">
                         <div>
                           <div className="font-bold text-[#141923]">#{o.id} — {o.customerName}</div>
@@ -3395,6 +3410,10 @@ function AdminApp({ onLogout }) {
                 )}
               </div>
             </div>
+          )}
+
+          {activeTab === "customers" && (
+            <CustomersPanel onViewOrders={openOrders} onError={(message) => showToast(message, "error")} />
           )}
 
           {activeTab === "orders" && (
@@ -3425,6 +3444,7 @@ function AdminApp({ onLogout }) {
                   ))}
                 </div>
 
+                <ExportButton fileName="don-hang" getSheets={orderSheets} onError={(message) => showToast(message, "error")} disabled={visibleOrders.length === 0} />
                 <div className="relative w-full md:w-72">
                   <Icon name="search" className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
                   <input
@@ -3452,18 +3472,7 @@ function AdminApp({ onLogout }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E5E8EC]">
-                    {orders
-                      .filter((o) => (orderFilter === "all" ? true : (o.statusCode === orderFilter || o.status === orderFilter)))
-                      .filter((o) => {
-                        if (!orderSearch) return true;
-                        const s = orderSearch.toLowerCase();
-                        return (
-                          (o.id || "").toLowerCase().includes(s) ||
-                          (o.customerName || "").toLowerCase().includes(s) ||
-                          (o.phone || "").includes(s) ||
-                          (o.recipientPhone || "").includes(s)
-                        );
-                      })
+                    {visibleOrders
                       .map((o) => (
                         <tr key={o.id} className="hover:bg-[#F8FAFC] transition">
                           <td className="p-4 font-bold text-[#141923]">{formatOrderId(o.id)}</td>
@@ -3675,6 +3684,10 @@ function AdminApp({ onLogout }) {
                     <div className="text-[11px] text-[#707783] pt-2 border-t border-[#F1F3F5] flex justify-between">
                       <span>Đơn tối thiểu:</span>
                       <span className="font-bold text-[#141923]">{formatVND(v.minOrder || 0)}</span>
+                    </div>
+                    <div className="text-[11px] text-[#707783] pt-1 flex justify-between">
+                      <span>Đã dùng:</span>
+                      <span className={`font-bold ${v.maxUses && v.usedCount >= v.maxUses ? "text-rose-600" : "text-[#141923]"}`}>{v.usedCount} / {v.maxUses || "không giới hạn"} lượt</span>
                     </div>
                     <div className="text-[11px] text-[#707783] pt-1 flex justify-between">
                       <span>Hạn sử dụng:</span>
@@ -4420,6 +4433,7 @@ function AdminApp({ onLogout }) {
                   newCustomerOnly: form.newCustomerOnly.checked,
                   desc: form.desc.value.trim(),
                   expiresAt: form.expiry.value,
+                  maxUses: Number(form.maxUses.value) || 0,
                 });
               }}
               className="space-y-3.5 text-xs"
@@ -4487,6 +4501,16 @@ function AdminApp({ onLogout }) {
                 />
               </div>
               <div>
+                <label className="block text-[#141923] font-bold mb-1">Số lượt dùng tối đa (để trống: không giới hạn)</label>
+                <input
+                  name="maxUses"
+                  type="number"
+                  min="1"
+                  step="1"
+                  className="w-full px-3 py-2 border rounded-xl focus:border-[#0275A9] focus:outline-none"
+                />
+              </div>
+              <div>
                 <label className="block text-[#141923] font-bold mb-1">Hạn sử dụng (để trống: không giới hạn)</label>
                 <input
                   name="expiry"
@@ -4529,6 +4553,7 @@ root.render(<AdminGate />);
 final_html = template.replace('__DEFAULT_PRODUCTS__', prod_code)
 final_html = final_html.replace('__DEFAULT_VOUCHERS__', vouch_code)
 final_html = final_html.replace('__DEFAULT_CATEGORIES__', cat_code)
+final_html = final_html.replace('__ADMIN_PANELS__', panels_code)
 
 with open(os.path.join(ROOT, 'admin.html'), 'w', encoding='utf-8') as f:
     f.write(final_html)

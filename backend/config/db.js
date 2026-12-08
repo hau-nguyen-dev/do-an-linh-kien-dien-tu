@@ -282,6 +282,7 @@ try {
   if (addColumnIfMissing('ma_giam_gia', 'giam_toi_da', 'INTEGER')) {
     db.exec("UPDATE ma_giam_gia SET giam_toi_da = 1000000 WHERE ma_voucher = 'NETVIP' AND loai_giam_gia = 'percent'");
   }
+  addColumnIfMissing('ma_giam_gia', 'so_luot_toi_da', 'INTEGER'); // NULL = không giới hạn lượt
   addColumnIfMissing('ma_giam_gia', 'han_dung', 'TEXT'); // YYYY-MM-DD theo giờ Việt Nam, dùng được hết ngày đó; NULL = không hạn
   if (addColumnIfMissing('ma_giam_gia', 'chi_khach_moi', 'INTEGER DEFAULT 0')) {
     db.exec("UPDATE ma_giam_gia SET chi_khach_moi = 1 WHERE ma_voucher = 'NETNEW'");

@@ -1,6 +1,7 @@
 import { db, safeJsonParse, statusCodeOf, statusLabelOf, withTransaction } from '../config/db.js';
-import { releaseStock, reserveStock } from './inventory.js';
+import { OrderError, releaseStock, reserveStock } from './inventory.js';
 import { cancelPaymentLink, isPayosConfigured, payosOrderCodeOf } from './payos.js';
+import { canReuseVoucher } from './vouchers.js';
 
 export const CANCEL_REASON = 'Đơn hàng đã bị hủy';
 const EXPIRED_REASON = 'Tự động hủy do quá hạn thanh toán';
@@ -33,6 +34,9 @@ export function changeStatus(row, label, cancelReason = null) {
   const isReopening = wasCancelled && !isCancelled;
   const holdsStock = !isCancelled && (isReopening || Boolean(row.da_tru_kho));
   withTransaction(() => {
+    if (isReopening && !canReuseVoucher(row.ma_voucher)) {
+      throw new OrderError(`Mã ${row.ma_voucher} đã hết lượt sử dụng nên không thể mở lại đơn này.`, 409);
+    }
     if (isCancelled && row.da_tru_kho) releaseStock(orderLines(row));
     if (isReopening) reserveStock(orderLines(row));
     db.prepare(`

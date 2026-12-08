@@ -7,7 +7,7 @@
     "node": ">=22.5.0"
   },
   "scripts": {
-    "test": "node --test tools/test_cart.mjs tools/test_storefront_utils.mjs tools/test_feedback.mjs tools/test_account.mjs tools/test_orders.mjs tools/test_payment_webhook.mjs tools/test_catalog.mjs",
+    "test": "node --test tools/test_cart.mjs tools/test_storefront_utils.mjs tools/test_feedback.mjs tools/test_reports.mjs tools/test_account.mjs tools/test_orders.mjs tools/test_payment_webhook.mjs tools/test_catalog.mjs",
     "catalog:images": "node tools/catalog/render_images.mjs",
     "catalog:import": "node backend/catalog/import.js",
     "dev": "vite frontend",
