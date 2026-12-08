@@ -54,7 +54,7 @@ export const WATCHES = [
     look: { face: 'rugged' },
     name: 'Apple Watch Ultra 3',
     fullName: 'Apple Watch Ultra 3 GPS + Cellular 49mm Viền Titan Chính Hãng',
-    badge: 'TRẢ GÓP 0%',
+    badge: '',
     gift: 'Tặng dán màn hình cường lực',
     specsShort: 'Vỏ titan 49mm · Pin tới 42 giờ · SOS vệ tinh',
     price: 22_990_000,

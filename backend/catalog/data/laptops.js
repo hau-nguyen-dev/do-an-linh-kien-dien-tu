@@ -60,7 +60,7 @@ export const LAPTOPS = [
     look: { notch: true },
     name: 'MacBook Pro 14 M4 Pro',
     fullName: 'Apple MacBook Pro 14 inch M4 Pro 2024 Chính Hãng',
-    badge: 'TRẢ GÓP 0%',
+    badge: '',
     gift: 'Tặng hub chuyển đổi USB-C 7 in 1',
     specsShort: 'M4 Pro 12 nhân · Màn XDR 120Hz · Thunderbolt 5',
     price: 49_990_000,

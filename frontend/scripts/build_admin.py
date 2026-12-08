@@ -32,12 +32,12 @@ template = """<!DOCTYPE html>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 
   <!-- React 18, ReactDOM & Babel Standalone -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone@8.1.6/babel.min.js"></script>
   <!-- Quill 2.0 Rich Text Editor (Zero-config, embedded SVG icons, zero 404s) -->
   <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
@@ -145,7 +145,10 @@ function formatVND(amount) {
 function formatDate(isoStr) {
   if (!isoStr) return '--';
   try {
-    const d = new Date(isoStr);
+    // SQLite lưu giờ UTC dạng "2026-12-09 01:30:00", thiếu chữ Z thì trình duyệt hiểu nhầm là giờ máy
+    const text = String(isoStr);
+    const d = new Date(/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]/.test(text) ? text.replace(' ', 'T') + 'Z' : text);
+    if (Number.isNaN(d.getTime())) return text;
     return d.toLocaleString('vi-VN', {
       hour: '2-digit', minute: '2-digit',
       day: '2-digit', month: '2-digit', year: 'numeric'
@@ -675,11 +678,6 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
       return String(Math.round(((orig - p) / orig) * 100));
     }
     return "";
-  });
-  const [isInstallment, setIsInstallment] = useState(() => {
-    if (product?.isInstallment !== undefined) return Boolean(product.isInstallment);
-    if (product?.category === "accessories" || (product?.price && product.price < 1000000)) return false;
-    return true;
   });
   const [stock, setStock] = useState(product?.stock ?? 50);
   const [status, setStatus] = useState(product?.status || "active");
@@ -1426,7 +1424,6 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
       giaGoc: effectiveOrigPrice,
       discountAmount: effectiveDiscountAmount,
       giamTruTrucTiep: effectiveDiscountAmount,
-      isInstallment: isInstallment ? 1 : 0,
       img: primaryImg,
       gallery: finalGallery,
       stock: (hasVariants && finalCombinations.length > 0)
@@ -1442,7 +1439,6 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
       quaTang: gift.trim(),
       specsShort: specsShort.trim(),
       thongSoNgan: specsShort.trim(),
-      coTraGop: isInstallment ? 1 : 0,
       hinhAnh: primaryImg,
       albumAnh: finalGallery,
       tonKho: (hasVariants && finalCombinations.length > 0)
@@ -1586,11 +1582,11 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
                     type="text"
                     value={badge}
                     onChange={(e) => setBadge(e.target.value)}
-                    placeholder="VD: TRẢ GÓP 0%, HOT DEAL, BÁN CHẠY, MỚI RA MẮT..."
+                    placeholder="VD: HOT DEAL, BÁN CHẠY, MỚI RA MẮT..."
                     className="w-full px-3 py-2 text-xs border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none bg-white"
                   />
                   <div className="flex flex-wrap gap-1.5 mt-1.5">
-                    {["TRẢ GÓP 0%", "HOT DEAL", "BÁN CHẠY", "MỚI RA MẮT"].map((b) => (
+                    {["HOT DEAL", "BÁN CHẠY", "MỚI RA MẮT"].map((b) => (
                       <button
                         key={b}
                         type="button"
@@ -1754,26 +1750,6 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
                     </div>
                   </div>
                 )}
-
-                {/* Trả góp 0% Switch */}
-                <div className="p-3.5 bg-white rounded-xl border border-[#E5E8EC] shadow-2xs">
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={isInstallment}
-                      onChange={(e) => setIsInstallment(e.target.checked)}
-                      className="mt-0.5 w-4 h-4 text-[#0275A9] rounded border-[#CBD5E1] focus:ring-[#0275A9] cursor-pointer"
-                    />
-                    <div>
-                      <div className="font-bold text-xs text-[#141923]">
-                        Hỗ trợ trả góp 0% qua thẻ tín dụng (is_installment)
-                      </div>
-                      <p className="text-[11px] text-[#707783] mt-0.5">
-                        Khi bật: Hiển thị nhãn TRẢ GÓP 0% và nút tính lãi suất trả góp trên trang sản phẩm.
-                      </p>
-                    </div>
-                  </label>
-                </div>
 
                 {/* Tồn kho & Trạng thái kinh doanh */}
                 <div className={hasVariants ? "space-y-3" : "grid grid-cols-2 gap-3"}>
@@ -2365,7 +2341,6 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
               <div className="text-[11px] text-[#707783] flex items-center gap-2">
                 <span className="font-bold text-[#0275A9]">{hasVariants ? "Theo bảng biến thể" : formatVND(numPrice)}</span>
                 {numDisc > 0 && <span className="text-rose-600 font-semibold">(Tiết kiệm {formatVND(numDisc)})</span>}
-                {isInstallment && <span className="text-emerald-700 font-bold bg-emerald-50 px-1.5 rounded">Trả góp 0%</span>}
               </div>
             </div>
           </div>
@@ -2413,6 +2388,18 @@ function adminFetch(url, options = {}) {
     }
     return res;
   });
+}
+
+/** Gọi API ghi dữ liệu; ném lỗi kèm thông báo của server nếu không lưu được */
+async function adminSend(method, path, body) {
+  const res = await adminFetch(ADMIN_API_BASE + path, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || data.error || `Máy chủ trả lỗi ${res.status}`);
+  return data;
 }
 
 function AdminLogin({ onLoggedIn }) {
@@ -2820,9 +2807,8 @@ function AdminApp({ onLogout }) {
   const [replyingCommentId, setReplyingCommentId] = useState(null);
   const [replyContent, setReplyContent] = useState("");
 
-  // State quản lý Banners, Articles, FAQs, Settings từ Backend SQLite
+  // State quản lý Banners, FAQs, Settings từ Backend SQLite
   const [banners, setBanners] = useState([]);
-  const [articles, setArticles] = useState([]);
   const [faqs, setFaqs] = useState([]);
   const [storeSettings, setStoreSettings] = useState({});
   const [heroForm, setHeroForm] = useState({
@@ -2834,8 +2820,6 @@ function AdminApp({ onLogout }) {
     priceText: "28.490.000₫",
     img: "src/assets/img/hero-iphone-16-pro.png",
   });
-  const [editingArticle, setEditingArticle] = useState(null);
-  const [isArticleModalOpen, setIsArticleModalOpen] = useState(false);
 
   const BACKEND_URL = ADMIN_API_BASE;
 
@@ -2923,11 +2907,6 @@ function AdminApp({ onLogout }) {
       })
       .catch((err) => console.warn("[Admin] Chưa kết nối được Backend banners:", err));
 
-    adminFetch(`${BACKEND_URL}/articles`)
-      .then((res) => res.json())
-      .then((data) => { if (Array.isArray(data)) setArticles(data); })
-      .catch((err) => console.warn("[Admin] Chưa kết nối được Backend articles:", err));
-
     adminFetch(`${BACKEND_URL}/faqs`)
       .then((res) => res.json())
       .then((data) => { if (Array.isArray(data)) setFaqs(data); })
@@ -2972,6 +2951,7 @@ function AdminApp({ onLogout }) {
   const [productCatFilter, setProductCatFilter] = useState("all");
   const [productSearch, setProductSearch] = useState("");
 
+  const isErrorToast = toast?.type === "error" || toast?.type === "rose";
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3000);
@@ -2983,12 +2963,7 @@ function AdminApp({ onLogout }) {
       return;
     }
     try {
-      const res = await adminFetch(`${BACKEND_URL}/products/reviews/${encodeURIComponent(reviewId)}/reply`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reply: reviewReplyContent.trim() })
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await adminSend("PUT", `/products/reviews/${encodeURIComponent(reviewId)}/reply`, { reply: reviewReplyContent.trim() });
       const clean = reviewReplyContent.trim();
       setReviews((prev) =>
         Array.isArray(prev)
@@ -3009,11 +2984,7 @@ function AdminApp({ onLogout }) {
       return;
     }
     try {
-      await adminFetch(`${BACKEND_URL}/comments/${commentId}/reply`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reply: replyContent.trim() })
-      });
+      await adminSend("PUT", `/comments/${commentId}/reply`, { reply: replyContent.trim() });
       setComments(prev => prev.map(c => c.id === commentId ? { ...c, reply: replyContent.trim() } : c));
       setReplyingCommentId(null);
       setReplyContent("");
@@ -3026,7 +2997,7 @@ function AdminApp({ onLogout }) {
   const handleDeleteComment = async (commentId) => {
     if (!confirm("Bạn có chắc muốn xóa bình luận này khỏi hệ thống?")) return;
     try {
-      await adminFetch(`${BACKEND_URL}/comments/${commentId}`, { method: "DELETE" });
+      await adminSend("DELETE", `/comments/${commentId}`);
       setComments(prev => prev.filter(c => c.id !== commentId));
       showToast("Đã xóa bình luận thành công!", "info");
     } catch (err) {
@@ -3142,143 +3113,59 @@ function AdminApp({ onLogout }) {
   // Voucher Handlers
   const handleCreateVoucher = async (newVoucher) => {
     try {
-      await adminFetch(`${BACKEND_URL}/vouchers`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          code: newVoucher.code,
-          discountType: newVoucher.type,
-          value: newVoucher.discount,
-          minOrder: newVoucher.minSpend,
-          maxDiscount: newVoucher.maxDiscount,
-          newCustomerOnly: newVoucher.newCustomerOnly,
-          desc: newVoucher.desc
-        })
-      });
-      showToast(`Đã lưu voucher ${newVoucher.code} vào SQLite!`, "success");
-    } catch {
-      showToast(`Đã tạo voucher ${newVoucher.code} (cục bộ)!`, "info");
+      const saved = await adminSend("POST", "/vouchers", newVoucher);
+      setVouchers((prev) => [saved, ...prev.filter((v) => v.code !== saved.code)]);
+      setIsVoucherModalOpen(false);
+      showToast(`Đã lưu voucher ${saved.code}!`, "success");
+    } catch (err) {
+      showToast(`Chưa lưu được voucher: ${err.message}`, "error");
     }
-    setVouchers((prev) => [newVoucher, ...prev.filter(v => v.code !== newVoucher.code)]);
-    setIsVoucherModalOpen(false);
   };
 
   const handleDeleteVoucher = async (code) => {
-    if (!confirm(`Bạn có chắc muốn xóa mã voucher "${code}" khỏi SQLite?`)) return;
+    if (!confirm(`Bạn có chắc muốn xóa mã voucher "${code}"?`)) return;
     try {
-      await adminFetch(`${BACKEND_URL}/vouchers/${encodeURIComponent(code)}`, { method: "DELETE" });
-      showToast(`Đã xóa mã voucher ${code} khỏi SQLite!`, "info");
-    } catch {
-      showToast(`Đã xóa mã voucher ${code} (cục bộ)!`, "info");
+      await adminSend("DELETE", `/vouchers/${encodeURIComponent(code)}`);
+      setVouchers((prev) => prev.filter((v) => v.code !== code));
+      showToast(`Đã xóa mã voucher ${code}!`, "info");
+    } catch (err) {
+      showToast(`Chưa xóa được voucher: ${err.message}`, "error");
     }
-    setVouchers((prev) => prev.filter((v) => v.code !== code));
   };
 
   // Review Handlers
   const handleDeleteReview = async (reviewId) => {
-    if (!confirm("Bạn có chắc muốn xóa đánh giá này khỏi SQLite?")) return;
+    if (!confirm("Bạn có chắc muốn xóa đánh giá này?")) return;
     try {
-      await adminFetch(`${BACKEND_URL}/products/reviews/${encodeURIComponent(reviewId)}`, { method: "DELETE" });
-      showToast("Đã xóa đánh giá vi phạm khỏi SQLite!", "success");
-    } catch {
-      showToast("Đã xóa đánh giá vi phạm (cục bộ)!", "info");
+      await adminSend("DELETE", `/products/reviews/${encodeURIComponent(reviewId)}`);
+      setReviews((prev) => (Array.isArray(prev) ? prev.filter((r) => r.id !== reviewId) : prev));
+      showToast("Đã xóa đánh giá!", "success");
+    } catch (err) {
+      showToast(`Chưa xóa được đánh giá: ${err.message}`, "error");
     }
-    setReviews((prev) => {
-      if (Array.isArray(prev)) {
-        return prev.filter((r) => r.id !== reviewId);
-      }
-      const updated = { ...prev };
-      for (const prodId in updated) {
-        updated[prodId] = updated[prodId].filter((r) => r.id !== reviewId);
-      }
-      return updated;
-    });
   };
 
   // Banner Handlers
-  const handleSaveHeroBanner = async () => {
+  const saveBanner = async (bannerId, bannerData) => {
     try {
-      await adminFetch(`${BACKEND_URL}/banners/hero`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(heroForm),
-      });
-      setBanners((prev) => prev.map((b) => (b.id === "hero" ? { ...b, ...heroForm } : b)));
-      showToast("Đã lưu chiến dịch Hero Banner thành công!", "success");
-    } catch {
-      showToast("Lỗi lưu Hero Banner vào Backend", "error");
+      const saved = await adminSend("PUT", `/banners/${bannerId}`, bannerData);
+      setBanners((prev) => prev.map((b) => (b.id === bannerId ? saved : b)));
+      showToast("Đã lưu banner!", "success");
+    } catch (err) {
+      showToast(`Chưa lưu được banner: ${err.message}`, "error");
     }
   };
-
-  const handleSavePromoBanner = async (bannerId, bannerData) => {
-    try {
-      await adminFetch(`${BACKEND_URL}/banners/${bannerId}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bannerData),
-      });
-      setBanners((prev) => prev.map((b) => (b.id === bannerId ? { ...b, ...bannerData } : b)));
-      showToast(`Đã lưu Banner "${bannerId}" thành công!`, "success");
-    } catch {
-      showToast("Lỗi lưu Banner vào Backend", "error");
-    }
-  };
-
-  // Article Handlers
-  const handleSaveArticle = async (articleData) => {
-    if (articleData.id) {
-      try {
-        await adminFetch(`${BACKEND_URL}/articles/${articleData.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(articleData),
-        });
-        setArticles((prev) => prev.map((a) => (a.id === articleData.id ? { ...a, ...articleData } : a)));
-        showToast(`Đã cập nhật bài viết: ${articleData.title}!`, "success");
-      } catch {
-        showToast("Lỗi cập nhật bài viết", "error");
-      }
-    } else {
-      try {
-        const res = await adminFetch(`${BACKEND_URL}/articles`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(articleData),
-        });
-        const created = await res.json();
-        setArticles((prev) => [created, ...prev]);
-        showToast(`Đã xuất bản bài viết mới!`, "success");
-      } catch {
-        showToast("Lỗi thêm bài viết mới", "error");
-      }
-    }
-    setIsArticleModalOpen(false);
-    setEditingArticle(null);
-  };
-
-  const handleDeleteArticle = async (artId) => {
-    if (!confirm("Bạn có chắc muốn xóa bài viết này không?")) return;
-    try {
-      await adminFetch(`${BACKEND_URL}/articles/${artId}`, { method: "DELETE" });
-      setArticles((prev) => prev.filter((a) => a.id !== artId));
-      showToast("Đã xóa bài viết thành công!", "info");
-    } catch {
-      showToast("Lỗi xóa bài viết", "error");
-    }
-  };
+  const handleSaveHeroBanner = () => saveBanner("hero", heroForm);
+  const handleSavePromoBanner = saveBanner;
 
   // Settings Handlers
   const handleSaveSettings = async (newSettings) => {
     try {
-      await adminFetch(`${BACKEND_URL}/settings`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newSettings),
-      });
+      await adminSend("PUT", "/settings", newSettings);
       setStoreSettings((prev) => ({ ...prev, ...newSettings }));
       showToast("Đã lưu toàn bộ Cấu hình Cửa hàng & Showrooms!", "success");
-    } catch {
-      showToast("Lỗi lưu cấu hình", "error");
+    } catch (err) {
+      showToast(`Chưa lưu được cấu hình: ${err.message}`, "error");
     }
   };
 
@@ -3299,8 +3186,8 @@ function AdminApp({ onLogout }) {
       
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg bg-[#141923] text-white text-xs font-semibold animate-in fade-in slide-in-from-top-2">
-          <Icon name="check-circle" className="w-4 h-4 text-emerald-400" />
+        <div className={`fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-white text-xs font-semibold animate-in fade-in slide-in-from-top-2 ${isErrorToast ? "bg-rose-600" : "bg-[#141923]"}`}>
+          <Icon name={isErrorToast ? "x" : "check-circle"} className={`w-4 h-4 ${isErrorToast ? "text-white" : "text-emerald-400"}`} />
           <span>{toast.message}</span>
         </div>
       )}
@@ -3330,7 +3217,6 @@ function AdminApp({ onLogout }) {
             { id: "orders", label: "Quản lý đơn hàng", icon: "shopping-bag", badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
             { id: "products", label: "Kho sản phẩm", icon: "package" },
             { id: "banners", label: "Chiến dịch & Banner", icon: "image" },
-            { id: "articles", label: "Bài viết & Tin tức", icon: "newspaper" },
             { id: "vouchers", label: "Mã ưu đãi", icon: "ticket" },
             { id: "reviews", label: "Đánh giá khách hàng", icon: "star", badge: (Array.isArray(reviews) ? reviews.filter(r => !r.reply).length : 0) || null },
             { id: "comments", label: "Hỏi đáp & Bình luận", icon: "message-square", badge: comments.filter(c => !c.reply).length || null },
@@ -3392,7 +3278,6 @@ function AdminApp({ onLogout }) {
               {activeTab === "orders" && "Quản lý Đơn đặt hàng"}
               {activeTab === "products" && "Quản lý Kho sản phẩm"}
               {activeTab === "banners" && "Chiến dịch Quảng cáo & Banner Trang chủ"}
-              {activeTab === "articles" && "Quản lý Bài viết & Tin tức Công nghệ"}
               {activeTab === "vouchers" && "Mã khuyến mãi & Voucher"}
               {activeTab === "reviews" && "Kiểm duyệt Nhận xét"}
               {activeTab === "comments" && "Hỏi đáp & Bình luận Sản phẩm"}
@@ -3784,12 +3669,18 @@ function AdminApp({ onLogout }) {
                       </button>
                     </div>
                     <div className="font-bold text-sm text-[#141923] mb-1">
-                      {v.type === "percent" ? `Giảm ${v.discount}%` : `Giảm ${formatVND(v.discount)}`}
+                      {v.discountType === "percent" ? `Giảm ${v.value}%` : `${v.discountType === "shipping" ? "Giảm phí ship" : "Giảm"} ${formatVND(v.value)}`}
                     </div>
                     <p className="text-xs text-[#707783] mb-2">{v.desc}</p>
                     <div className="text-[11px] text-[#707783] pt-2 border-t border-[#F1F3F5] flex justify-between">
                       <span>Đơn tối thiểu:</span>
-                      <span className="font-bold text-[#141923]">{formatVND(v.minSpend || 0)}</span>
+                      <span className="font-bold text-[#141923]">{formatVND(v.minOrder || 0)}</span>
+                    </div>
+                    <div className="text-[11px] text-[#707783] pt-1 flex justify-between">
+                      <span>Hạn sử dụng:</span>
+                      {v.expiresAt && v.expiresAt < new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" })
+                        ? <span className="font-bold text-rose-600">Đã hết hạn</span>
+                        : <span className="font-bold text-[#141923]">{v.expiresAt ? v.expiresAt.split("-").reverse().join("/") : "Không giới hạn"}</span>}
                     </div>
                   </div>
                 ))}
@@ -3966,7 +3857,7 @@ function AdminApp({ onLogout }) {
                               SĐT: {cm.phone}
                             </span>
                           )}
-                          <span className="text-[10px] text-[#707783]">• {cm.createdAt}</span>
+                          <span className="text-[10px] text-[#707783]">• {formatDate(cm.createdAt)}</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-[11px] font-bold text-[#0275A9] bg-[#EAF4FA] px-2.5 py-0.5 rounded-full truncate max-w-xs">
@@ -4269,93 +4160,6 @@ function AdminApp({ onLogout }) {
             </div>
           )}
 
-          {/* TAB: BÀI VIẾT & TIN TỨC CÔNG NGHỆ */}
-          {activeTab === "articles" && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-extrabold text-sm text-[#141923]">Quản lý Bài viết & Tin tức Công nghệ</h3>
-                  <p className="text-xs text-[#707783]">Soạn thảo và xuất bản các bài viết tư vấn, thủ thuật, đánh giá công nghệ</p>
-                </div>
-                <button
-                  onClick={() => {
-                    setEditingArticle({
-                      title: "",
-                      category: "TƯ VẤN MUA",
-                      time: "5 phút đọc",
-                      author: "BTV nét.",
-                      date: new Date().toLocaleDateString("vi-VN"),
-                      img: "src/assets/img/article-1.png",
-                      excerpt: "",
-                      content: "",
-                    });
-                    setIsArticleModalOpen(true);
-                  }}
-                  className="px-4 py-2 bg-[#0275A9] text-white rounded-xl text-xs font-bold hover:bg-[#02628e] transition flex items-center gap-2 shadow-sm cursor-pointer"
-                >
-                  <Icon name="plus" className="w-4 h-4" />
-                  <span>Viết bài mới</span>
-                </button>
-              </div>
-
-              <div className="bg-white rounded-2xl border border-[#E5E8EC] overflow-hidden shadow-2xs">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-[#F8FAFC] border-b border-[#E5E8EC] text-[#707783] font-bold">
-                    <tr>
-                      <th className="p-4">Ảnh</th>
-                      <th className="p-4">Tiêu đề & Tóm tắt</th>
-                      <th className="p-4">Chuyên mục</th>
-                      <th className="p-4">Tác giả & Ngày</th>
-                      <th className="p-4 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E5E8EC]">
-                    {articles.map((art) => (
-                      <tr key={art.id} className="hover:bg-[#F8FAFC]">
-                        <td className="p-4 w-24">
-                          <img src={art.img} alt={art.title} className="w-16 h-12 object-cover rounded-lg border border-[#E5E8EC]" />
-                        </td>
-                        <td className="p-4 max-w-md">
-                          <div className="font-bold text-[#141923] text-xs line-clamp-1">{art.title}</div>
-                          <div className="text-[11px] text-[#707783] line-clamp-2 mt-0.5">{art.excerpt}</div>
-                        </td>
-                        <td className="p-4">
-                          <span className="px-2 py-0.5 bg-[#EAF4FA] text-[#0275A9] font-bold text-[10px] rounded uppercase">
-                            {art.category}
-                          </span>
-                        </td>
-                        <td className="p-4 text-[11px] text-[#707783]">
-                          <div>{art.author}</div>
-                          <div>{art.date} ({art.time})</div>
-                        </td>
-                        <td className="p-4 text-right space-x-2">
-                          <button
-                            onClick={() => {
-                              setEditingArticle({ ...art });
-                              setIsArticleModalOpen(true);
-                            }}
-                            className="p-1.5 text-[#0275A9] hover:bg-[#EAF4FA] rounded-lg transition cursor-pointer"
-                            title="Chỉnh sửa bài viết"
-                          >
-                            <Icon name="edit" className="w-4 h-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDeleteArticle(art.id)}
-                            className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                            title="Xóa bài viết"
-                          >
-                            <Icon name="trash" className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* TAB: CẤU HÌNH CỬA HÀNG & SHOWROOMS */}
           {activeTab === "payments" && (
             <PaymentsPanel orders={orders} onOrdersChanged={fetchOrdersFromDb} />
           )}
@@ -4609,13 +4413,13 @@ function AdminApp({ onLogout }) {
                 const form = e.target;
                 handleCreateVoucher({
                   code: form.code.value.trim().toUpperCase(),
-                  type: form.type.value,
-                  discount: Number(form.discount.value) || 0,
-                  minSpend: Number(form.minSpend.value) || 0,
+                  discountType: form.type.value,
+                  value: Number(form.discount.value) || 0,
+                  minOrder: Number(form.minSpend.value) || 0,
                   maxDiscount: Number(form.maxDiscount.value) || 0,
                   newCustomerOnly: form.newCustomerOnly.checked,
                   desc: form.desc.value.trim(),
-                  expiry: form.expiry.value.trim() || "31/12/2026",
+                  expiresAt: form.expiry.value,
                 });
               }}
               className="space-y-3.5 text-xs"
@@ -4683,10 +4487,10 @@ function AdminApp({ onLogout }) {
                 />
               </div>
               <div>
-                <label className="block text-[#141923] font-bold mb-1">Hạn sử dụng</label>
+                <label className="block text-[#141923] font-bold mb-1">Hạn sử dụng (để trống: không giới hạn)</label>
                 <input
                   name="expiry"
-                  defaultValue="31/12/2026"
+                  type="date"
                   className="w-full px-3 py-2 border rounded-xl focus:border-[#0275A9] focus:outline-none"
                 />
               </div>
@@ -4706,106 +4510,6 @@ function AdminApp({ onLogout }) {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: SOẠN THẢO BÀI VIẾT */}
-      {isArticleModalOpen && editingArticle && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col shadow-2xl animate-in zoom-in-95 duration-150">
-            <div className="p-5 border-b border-[#E5E8EC] flex items-center justify-between">
-              <h3 className="font-extrabold text-base text-[#141923]">
-                {editingArticle.id ? "Chỉnh sửa bài viết" : "Soạn bài viết công nghệ mới"}
-              </h3>
-              <button
-                onClick={() => { setIsArticleModalOpen(false); setEditingArticle(null); }}
-                className="p-1.5 text-[#707783] hover:text-[#141923] rounded-lg transition"
-              >
-                <Icon name="x" className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div>
-                <label className="font-bold text-[#141923] block mb-1">Tiêu đề bài viết *</label>
-                <input
-                  type="text"
-                  value={editingArticle.title || ""}
-                  onChange={(e) => setEditingArticle({ ...editingArticle, title: e.target.value })}
-                  placeholder="Nhập tiêu đề hấp dẫn..."
-                  className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-[#141923] block mb-1">Chuyên mục</label>
-                  <select
-                    value={editingArticle.category || "TƯ VẤN MUA"}
-                    onChange={(e) => setEditingArticle({ ...editingArticle, category: e.target.value })}
-                    className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none bg-white"
-                  >
-                    <option value="TƯ VẤN MUA">TƯ VẤN MUA</option>
-                    <option value="PHONG CÁCH SỐ">PHONG CÁCH SỐ</option>
-                    <option value="MẸO CÔNG NGHỆ">MẸO CÔNG NGHỆ</option>
-                    <option value="ĐÁNH GIÁ">ĐÁNH GIÁ</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-[#141923] block mb-1">Tác giả</label>
-                  <input
-                    type="text"
-                    value={editingArticle.author || ""}
-                    onChange={(e) => setEditingArticle({ ...editingArticle, author: e.target.value })}
-                    placeholder="BTV Hoàng Sơn"
-                    className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="font-bold text-[#141923] block mb-1">Đường dẫn ảnh bìa</label>
-                <input
-                  type="text"
-                  value={editingArticle.img || ""}
-                  onChange={(e) => setEditingArticle({ ...editingArticle, img: e.target.value })}
-                  placeholder="src/assets/img/article-1.png"
-                  className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-[#141923] block mb-1">Đoạn tóm tắt (Excerpt)</label>
-                <textarea
-                  rows={2}
-                  value={editingArticle.excerpt || ""}
-                  onChange={(e) => setEditingArticle({ ...editingArticle, excerpt: e.target.value })}
-                  placeholder="Tóm tắt ngắn gọn nội dung bài viết..."
-                  className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="font-bold text-[#141923] block mb-1">Nội dung chi tiết</label>
-                <textarea
-                  rows={5}
-                  value={editingArticle.content || ""}
-                  onChange={(e) => setEditingArticle({ ...editingArticle, content: e.target.value })}
-                  placeholder="Nội dung bài viết đầy đủ..."
-                  className="w-full px-3.5 py-2 border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none"
-                />
-              </div>
-            </div>
-            <div className="p-4 border-t border-[#E5E8EC] bg-[#F8FAFC] flex justify-end gap-3">
-              <button
-                onClick={() => { setIsArticleModalOpen(false); setEditingArticle(null); }}
-                className="px-4 py-2 border border-[#CBD5E1] rounded-xl text-xs font-bold text-[#707783] hover:bg-white transition"
-              >
-                Hủy
-              </button>
-              <button
-                onClick={() => handleSaveArticle(editingArticle)}
-                className="px-5 py-2 bg-[#0275A9] text-white rounded-xl text-xs font-bold hover:bg-[#02628e] transition shadow-sm cursor-pointer"
-              >
-                Lưu bài viết
-              </button>
-            </div>
           </div>
         </div>
       )}

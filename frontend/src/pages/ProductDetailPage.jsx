@@ -1,173 +1,15 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Icon from '../components/Icon.jsx';
 import { ReviewFormModal } from '../components/ReviewFormModal.jsx';
-import { formatVND } from '../utils/formatters.js';
+import { formatDateTime, formatVND } from '../utils/formatters.js';
 import { API_CONFIG } from '../services/api.js';
 
-// =========================================================================
-// MODAL: TÍNH TOÁN TRẢ GÓP 0% LÃI SUẤT THỰC TẾ
-// =========================================================================
-function InstallmentModal({ isOpen, onClose, product, finalPrice, selectedColor, selectedStorage, onConfirmInstallment }) {
-  if (!isOpen) return null;
-
-  const [prepaidPercent, setPrepaidPercent] = useState(0); // 0%, 20%, 30%, 50%
-  const [termMonths, setTermMonths] = useState(6); // 3, 6, 9, 12 tháng
-
-  const prepaidAmount = Math.round(finalPrice * (prepaidPercent / 100));
-  const loanAmount = finalPrice - prepaidAmount;
-  const monthlyPayment = Math.round(loanAmount / termMonths);
-
-  const handleApply = () => {
-    onConfirmInstallment({
-      term: termMonths,
-      prepaidPercent,
-      prepaidAmount,
-      monthlyPayment,
-    });
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 relative overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 border border-[#E5E8EC]">
-        {/* Header */}
-        <div className="flex justify-between items-start pb-4 border-b border-[#E5E8EC]">
-          <div>
-            <h3 className="font-extrabold text-[#141923] text-base flex items-center gap-2">
-              <Icon name="credit-card" className="w-5 h-5 text-[#0275A9]" />
-              <span>Dự toán trả góp 0% qua thẻ tín dụng</span>
-            </h3>
-            <p className="text-xs text-[#707783] mt-0.5">
-              Liên kết 25 ngân hàng đối tác · Thủ tục trực tuyến 100%
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 rounded-full bg-[#F5F6F8] hover:bg-[#E5E8EC] flex items-center justify-center text-[#707783] hover:text-[#141923] transition cursor-pointer"
-          >
-            <Icon name="x" className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Selected Product Summary */}
-        <div className="py-3 px-4 my-3 bg-[#F8FAFC] rounded-xl border border-[#E5E8EC] flex items-center justify-between text-xs">
-          <div>
-            <div className="font-bold text-[#141923]">{product.name}</div>
-            <div className="text-[11px] text-[#707783]">
-              Màu: {selectedColor} · Bản: {selectedStorage?.label || "Tiêu chuẩn"}
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="text-[10px] text-[#707783] block">Giá thanh toán:</span>
-            <span className="font-extrabold text-[#0275A9] text-sm">{formatVND(finalPrice)}</span>
-          </div>
-        </div>
-
-        {/* Options: Prepaid & Term */}
-        <div className="space-y-3.5 py-1 text-xs">
-          {/* Prepaid Percentage */}
-          <div>
-            <label className="block font-bold text-[#141923] uppercase tracking-wider text-[11px] mb-1.5">
-              1. Chọn số tiền trả trước:
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[0, 20, 30, 50].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setPrepaidPercent(pct)}
-                  className={`py-2 rounded-xl border text-center transition cursor-pointer font-bold ${
-                    prepaidPercent === pct
-                      ? "border-[#0275A9] bg-[#EAF4FA] text-[#0275A9] shadow-2xs"
-                      : "border-[#E5E8EC] bg-white text-[#707783] hover:border-[#CBD5E1]"
-                  }`}
-                >
-                  <div>{pct}%</div>
-                  <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                    {formatVND(Math.round(finalPrice * (pct / 100)))}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Terms */}
-          <div>
-            <label className="block font-bold text-[#141923] uppercase tracking-wider text-[11px] mb-1.5">
-              2. Chọn kỳ hạn trả góp:
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[3, 6, 9, 12].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setTermMonths(m)}
-                  className={`py-2 rounded-xl border text-center transition cursor-pointer font-bold ${
-                    termMonths === m
-                      ? "border-[#0275A9] bg-[#EAF4FA] text-[#0275A9] shadow-2xs"
-                      : "border-[#E5E8EC] bg-white text-[#707783] hover:border-[#CBD5E1]"
-                  }`}
-                >
-                  <div>{m} tháng</div>
-                  <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                    {formatVND(Math.round(loanAmount / m))}/tháng
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Calculation Table */}
-          <div className="border border-[#E5E8EC] rounded-xl overflow-hidden divide-y divide-[#E5E8EC] text-[11px] bg-white mt-2">
-            <div className="p-2.5 flex justify-between bg-[#F8FAFC]">
-              <span className="text-[#707783]">Trả trước ({prepaidPercent}%):</span>
-              <span className="font-bold text-[#141923]">{formatVND(prepaidAmount)}</span>
-            </div>
-            <div className="p-2.5 flex justify-between">
-              <span className="text-[#707783]">Số tiền vay trả góp:</span>
-              <span className="font-bold text-[#141923]">{formatVND(loanAmount)}</span>
-            </div>
-            <div className="p-2.5 flex justify-between bg-emerald-50 text-emerald-900">
-              <span className="font-bold">Góp mỗi tháng ({termMonths} tháng):</span>
-              <span className="font-black text-sm text-[#0275A9]">{formatVND(monthlyPayment)} / tháng</span>
-            </div>
-            <div className="p-2.5 flex justify-between">
-              <span className="text-[#707783]">Lãi suất & Phí chuyển đổi:</span>
-              <span className="font-bold text-emerald-600">0% (Miễn phí hoàn toàn)</span>
-            </div>
-            <div className="p-2.5 flex justify-between bg-[#F8FAFC]">
-              <span className="text-[#707783]">Tổng số tiền sau trả góp:</span>
-              <span className="font-extrabold text-[#141923]">{formatVND(finalPrice)} (Không chênh lệch)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* CTA */}
-        <div className="pt-4 mt-3 border-t border-[#E5E8EC] flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 border border-[#CBD5E1] hover:bg-[#F5F6F8] text-[#141923] font-bold text-xs rounded-xl transition cursor-pointer"
-          >
-            Đóng
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="flex-2 py-3 bg-[#0275A9] hover:bg-[#02628e] text-white font-bold text-xs rounded-xl transition shadow-md active:scale-98 cursor-pointer text-center"
-          >
-            Đăng ký mua trả góp ngay
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+const FEEDBACK_REFRESH_MS = 30_000;
 
 // =========================================================================
 // MAIN PRODUCT DETAIL PAGE
 // =========================================================================
-export function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onNavigate, onShowToast, customReviews = [], onAddReview, storeSettings }) {
+export function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
   const product = useMemo(() => {
     return products.find((p) => p.id === productId || p.slug === productId) || products[0] || {};
   }, [products, productId]);
@@ -215,7 +57,6 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
 
   const [quantity, setQuantity] = useState(1);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [isInstallmentModalOpen, setIsInstallmentModalOpen] = useState(false);
 
   // Real Reviews & Comments from SQLite
   const [sqlReviews, setSqlReviews] = useState(null);
@@ -256,13 +97,13 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
         .then((data) => { if (Array.isArray(data)) setSqlReviews(data); })
         .catch((err) => console.warn("[PDP] Reviews fetch error:", err));
 
-      fetch(`${API_CONFIG.BASE_URL}/comments?productId=${encodeURIComponent(product.id)}&status=approved`)
+      fetch(`${API_CONFIG.BASE_URL}/comments?productId=${encodeURIComponent(product.id)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => { if (Array.isArray(data)) setComments(data); })
         .catch((err) => console.warn("[PDP] Comments fetch error:", err));
     };
     syncProductFeedback();
-    const timer = setInterval(syncProductFeedback, 3000);
+    const timer = setInterval(syncProductFeedback, FEEDBACK_REFRESH_MS);
     window.addEventListener("focus", syncProductFeedback);
     return () => {
       clearInterval(timer);
@@ -295,7 +136,7 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
         setCommentPhone("");
         if (onShowToast) onShowToast("Gửi câu hỏi thành công! nét. sẽ sớm phản hồi.", "success");
       } else {
-        if (onShowToast) onShowToast(data.error || "Gửi thất bại", "error");
+        if (onShowToast) onShowToast(data.message || "Gửi thất bại", "error");
       }
     } catch (err) {
       if (onShowToast) onShowToast("Không thể kết nối đến máy chủ", "error");
@@ -355,12 +196,12 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
   };
 
   // Review & Rating calculations (100% Real from SQLite Data, no fake numbers)
-  const allReviews = useMemo(() => {
-    const baseReviews = sqlReviews !== null ? sqlReviews : (product.reviews || []);
-    const seen = new Set(baseReviews.map((r) => r.id));
-    const extras = (customReviews || []).filter((r) => !seen.has(r.id));
-    return [...extras, ...baseReviews];
-  }, [customReviews, product.reviews, sqlReviews]);
+  const allReviews = sqlReviews ?? product.reviews ?? [];
+
+  const handleSubmitReview = async (id, review) => {
+    const created = await onAddReview(id, review);
+    setSqlReviews((prev) => [created, ...(prev ?? product.reviews ?? []).filter((r) => r.id !== created.id)]);
+  };
 
   const reviewCount = allReviews.length;
   const avgRating = useMemo(() => {
@@ -397,41 +238,9 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
     onAddToCart(product, { ...selectedOptions, quantity });
   };
 
-  const handleConfirmInstallment = (installmentInfo) => {
-    if (isOutOfStock) return;
-    onAddToCart(product, {
-      ...selectedOptions,
-      quantity: 1,
-      installment: installmentInfo,
-    });
-    onNavigate("#/checkout");
-  };
-
   return (
+    <>
     <div className="w-full px-4 sm:px-8 lg:px-16 py-8 animate-in zoom-in-95 duration-200">
-      
-      {/* Installment Modal */}
-      <InstallmentModal
-        isOpen={isInstallmentModalOpen}
-        onClose={() => setIsInstallmentModalOpen(false)}
-        product={product}
-        finalPrice={finalPrice}
-        selectedColor={selectedColor}
-        selectedStorage={selectedStorage}
-        onConfirmInstallment={handleConfirmInstallment}
-      />
-
-      {/* Review Submission Modal */}
-      <ReviewFormModal
-        isOpen={isReviewModalOpen}
-        onClose={() => setIsReviewModalOpen(false)}
-        product={product}
-        onSubmitReview={(prodId, rev) => {
-          setSqlReviews((prev) => [rev, ...(prev || [])]);
-          if (onAddReview) onAddReview(prodId, rev);
-        }}
-      />
-
       {/* Breadcrumb Navigation */}
       <nav className="text-xs text-[#707783] flex items-center gap-2 mb-6">
         <button onClick={() => onNavigate("#/")} className="hover:text-[#0275A9] cursor-pointer">Trang chủ</button>
@@ -649,27 +458,6 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
                 <span>Thêm vào giỏ</span>
               </button>
             </div>
-
-            {/* Functional Installment Button opening Calculator Modal */}
-            {product.isInstallment === 1 && (
-              <button
-                type="button"
-                disabled={isOutOfStock}
-                onClick={() => !isOutOfStock && setIsInstallmentModalOpen(true)}
-                className={`w-full py-2.5 border text-xs font-bold rounded-xl transition flex items-center justify-center gap-2 shadow-2xs ${
-                  isOutOfStock
-                    ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                    : "bg-[#F5F6F8] hover:bg-[#EAF4FA] text-[#0275A9] border-[#CBD5E1] hover:border-[#0275A9] cursor-pointer"
-                }`}
-              >
-                <Icon name="credit-card" className="w-4 h-4 text-[#0275A9]" />
-                <span>
-                  {isOutOfStock
-                    ? "Tạm hết hàng - Không hỗ trợ trả góp lúc này"
-                    : `Trả góp 0% qua thẻ tín dụng (Chỉ từ ${formatVND(Math.round(finalPrice / 12))}/tháng) · Xem bảng tính →`}
-                </span>
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -718,7 +506,7 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
           </div>
 
           <button
-            onClick={() => setIsReviewModalOpen(true)}
+            onClick={() => (currentUser ? setIsReviewModalOpen(true) : onRequireLogin())}
             className="px-5 py-2.5 bg-[#0275A9] hover:bg-[#02628e] text-white text-xs font-bold rounded-xl transition shadow-2xs flex items-center justify-center gap-2 cursor-pointer self-start sm:self-auto"
           >
             <span>Viết đánh giá của bạn</span>
@@ -736,12 +524,12 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
               <span>{reviewCount > 0 ? avgRating : "0.0"} <span className="text-base text-[#707783] font-normal">/ 5.0</span></span>
             </div>
             <div className="text-xs text-[#707783] mt-1">
-              {reviewCount > 0 ? `Dựa trên ${reviewCount} đánh giá thực tế từ SQLite` : "Chưa có đánh giá nào từ khách hàng"}
+              {reviewCount > 0 ? `Dựa trên ${reviewCount} đánh giá của khách hàng` : "Chưa có đánh giá nào từ khách hàng"}
             </div>
           </div>
           
           <div className="flex-1 text-xs text-[#707783] text-center sm:text-left leading-relaxed">
-            100% đánh giá là từ người dùng thật đã trải nghiệm sản phẩm. nét. cam kết đồng bộ trực tiếp với hệ cơ sở dữ liệu và không dùng số liệu ảo.
+            Chỉ khách đã mua và nhận hàng tại nét. mới gửi được đánh giá. Mỗi khách đánh giá mỗi sản phẩm một lần.
           </div>
         </div>
 
@@ -757,10 +545,12 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-xs text-[#141923]">{rev.author}</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <Icon name="check-circle" className="w-3 h-3 text-emerald-600" />
-                      <span>Đã mua hàng tại nét.</span>
-                    </span>
+                    {rev.verified && (
+                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <Icon name="check-circle" className="w-3 h-3 text-emerald-600" />
+                        <span>Đã mua hàng tại nét.</span>
+                      </span>
+                    )}
                   </div>
                   <span className="text-[11px] text-[#707783]">{rev.date}</span>
                 </div>
@@ -822,12 +612,13 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
               type="text"
               value={commentPhone}
               onChange={(e) => setCommentPhone(e.target.value)}
-              placeholder="Số điện thoại (để nhận tin nhắn khi có phản hồi)"
+              placeholder="Số điện thoại (chỉ cửa hàng thấy)"
               className="px-3.5 py-2 text-xs border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none bg-white"
             />
           </div>
           <textarea
             rows="3"
+            maxLength={1000}
             required
             value={commentContent}
             onChange={(e) => setCommentContent(e.target.value)}
@@ -862,7 +653,7 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
                     </div>
                     <div>
                       <span className="font-bold text-xs text-[#141923]">{cm.author}</span>
-                      <span className="text-[10px] text-[#707783] ml-2">• {cm.createdAt || "Vừa xong"}</span>
+                      <span className="text-[10px] text-[#707783] ml-2">• {formatDateTime(cm.createdAt)}</span>
                     </div>
                   </div>
                 </div>
@@ -886,6 +677,14 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
       </div>
 
     </div>
+    {/* Đặt ngoài khối có hiệu ứng zoom để cửa sổ không bị header che */}
+    <ReviewFormModal
+      isOpen={isReviewModalOpen}
+      onClose={() => setIsReviewModalOpen(false)}
+      product={product}
+      onSubmitReview={handleSubmitReview}
+    />
+    </>
   );
 }
 

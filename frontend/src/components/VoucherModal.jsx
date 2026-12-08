@@ -30,7 +30,7 @@ export function VoucherModal({ isOpen, onClose, cartSubtotal, onSelectVoucher, c
             </div>
             <div>
               <h3 className="font-bold text-[#141923] text-base">Kho ưu đãi nét.</h3>
-              <p className="text-[11px] text-[#707783]">Chọn mã giảm giá đồng bộ từ SQLite Database</p>
+              <p className="text-[11px] text-[#707783]">Chọn mã giảm giá cho đơn hàng của bạn</p>
             </div>
           </div>
           <button
@@ -77,6 +77,7 @@ export function VoucherModal({ isOpen, onClose, cartSubtotal, onSelectVoucher, c
                       <div className="font-semibold text-xs text-[#141923] mt-1">{v.desc || v.description}</div>
                       <div className="text-[11px] text-[#707783] mt-0.5">
                         Đơn tối thiểu: {formatVND(v.minOrder || 0)}
+                        {v.expiresAt && ` · Hạn dùng: ${v.expiresAt.split("-").reverse().join("/")}`}
                       </div>
                     </div>
                     <button

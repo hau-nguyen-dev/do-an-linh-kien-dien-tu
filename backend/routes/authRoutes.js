@@ -7,7 +7,7 @@ import {
   issueToken,
   requireCustomer,
 } from '../middleware/adminAuth.js';
-import { createFailureLimiter } from '../middleware/failureLimiter.js';
+import { createLoginGuard } from '../middleware/failureLimiter.js';
 
 const router = Router();
 
@@ -18,8 +18,7 @@ const MAX_EMAIL_LENGTH = 120;
 const WEAK_PASSWORD_MESSAGE = 'Mật khẩu phải có ít nhất 8 ký tự.';
 const LOGIN_FAILED_MESSAGE = 'Số điện thoại hoặc mật khẩu không chính xác.';
 
-// Chống dò mật khẩu: tối đa 5 lần sai / 15 phút, tính theo cả IP lẫn số điện thoại
-const loginLimiter = createFailureLimiter({ maxFailures: 5, windowMs: 15 * 60 * 1000 });
+const loginGuard = createLoginGuard();
 
 const normalizePhone = (value) => String(value || '').replace(/[\s.\-]/g, '');
 const clean = (value, maxLength) => String(value || '').trim().slice(0, maxLength);
@@ -75,19 +74,18 @@ router.post('/login', (req, res) => {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập đầy đủ số điện thoại và mật khẩu.' });
     }
 
-    const keys = [`ip:${req.ip}`, `phone:${phone}`];
-    if (keys.some((key) => loginLimiter.isLocked(key))) {
+    if (loginGuard.isLocked(req.ip, phone)) {
       return res.status(429).json({ success: false, message: 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
     }
 
     const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(phone);
     const check = user ? checkStoredPassword(password, user.mat_khau) : { ok: false };
     if (!user || !check.ok) {
-      keys.forEach((key) => loginLimiter.record(key));
+      loginGuard.recordFailure(req.ip, phone);
       return res.status(401).json({ success: false, message: LOGIN_FAILED_MESSAGE });
     }
 
-    keys.forEach((key) => loginLimiter.clear(key));
+    loginGuard.clear(req.ip, phone);
     if (check.legacy) {
       // Nâng cấp mật khẩu cũ (văn bản thô) sang dạng băm ngay khi đăng nhập thành công
       db.prepare('UPDATE nguoi_dung SET mat_khau = ? WHERE id = ?').run(encodePassword(password), user.id);

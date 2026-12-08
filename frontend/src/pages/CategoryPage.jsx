@@ -2,23 +2,28 @@ import React, { useState, useMemo } from 'react';
 import Icon from '../components/Icon.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import { CATEGORIES } from '../data/categories.js';
+import { matchesSearch } from '../utils/search.js';
 
-export function CategoryPage({ products = [], categorySlug, onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast }) {
+export function CategoryPage({ products = [], categorySlug, searchQuery = "", filter = "", onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast }) {
   const [selectedBrand, setSelectedBrand] = useState("all");
   const [selectedPriceRange, setSelectedPriceRange] = useState("all");
   const [sortBy, setSortBy] = useState("default");
 
   const categoryName = useMemo(() => {
+    if (searchQuery) return `Kết quả tìm kiếm cho "${searchQuery}"`;
+    if (filter === "discount") return "Góc giá tốt";
     if (categorySlug === "all") return "Tất cả thiết bị công nghệ";
     const found = CATEGORIES.find((c) => c.slug === categorySlug);
     return found ? found.name : "Danh mục sản phẩm";
-  }, [categorySlug]);
+  }, [categorySlug, searchQuery, filter]);
 
   const filteredProducts = useMemo(() => {
     let list = products;
     if (categorySlug && categorySlug !== "all") {
       list = list.filter((p) => p.category === categorySlug);
     }
+    if (searchQuery) list = list.filter((p) => matchesSearch(p, searchQuery));
+    if (filter === "discount") list = list.filter((p) => p.hasDiscount);
     if (selectedBrand !== "all") {
       list = list.filter((p) => p.brand === selectedBrand);
     }
@@ -39,7 +44,7 @@ export function CategoryPage({ products = [], categorySlug, onAddToCart, onToggl
     }
 
     return list;
-  }, [products, categorySlug, selectedBrand, selectedPriceRange, sortBy]);
+  }, [products, categorySlug, searchQuery, filter, selectedBrand, selectedPriceRange, sortBy]);
 
   return (
     <div className="w-full px-4 sm:px-8 lg:px-16 py-8 animate-in zoom-in-95 duration-200 space-y-6">
@@ -145,7 +150,7 @@ export function CategoryPage({ products = [], categorySlug, onAddToCart, onToggl
                 <Icon name="search" className="w-7 h-7" strokeWidth={1.75} />
               </div>
               <h3 className="text-sm font-bold text-[#141923] mb-1">Không tìm thấy sản phẩm phù hợp</h3>
-              <p className="text-xs">Hãy thử đổi thương hiệu hoặc nới lỏng khoảng giá.</p>
+              <p className="text-xs">Hãy thử từ khóa khác, đổi thương hiệu hoặc nới lỏng khoảng giá.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
