@@ -3,7 +3,9 @@
 .gitignore
 **/node_modules
 backend/.env
-backend/database.sqlite
+# Chỉ đưa CSDL mẫu vào image; CSDL trên máy và bản sao lưu có dữ liệu khách hàng
+backend/*.sqlite
+!backend/seed.sqlite
 backend/*.sqlite-*
 *.sqlite.bak
 .env

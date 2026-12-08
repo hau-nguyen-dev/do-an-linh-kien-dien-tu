@@ -55,7 +55,7 @@ export const PHONES = [
     look: { camera: 'vertical', notch: 'punch' },
     name: 'Galaxy S25 Ultra',
     fullName: 'Samsung Galaxy S25 Ultra 12GB Chính Hãng',
-    badge: 'TRẢ GÓP 0%',
+    badge: '',
     gift: 'Tặng củ sạc nhanh 45W chính hãng trị giá 990.000₫',
     specsShort: 'Snapdragon 8 Elite · Camera 200MP · Bút S Pen',
     price: 28_990_000,

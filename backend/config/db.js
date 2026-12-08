@@ -18,6 +18,11 @@ if (!existsSync(dbPath) && existsSync(seedPath)) {
 export const db = new DatabaseSync(dbPath);
 db.exec('PRAGMA foreign_keys = ON;');
 
+if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'san_pham'").get()) {
+  db.close();
+  throw new Error(`CSDL ${dbPath} không đúng cấu trúc của cửa hàng. Chạy "npm run db:init" để tạo lại từ dữ liệu mẫu (bản cũ được sao lưu).`);
+}
+
 // Đảm bảo bảng danh_gia có cột tra_loi_admin để Admin phản hồi đánh giá
 try {
   const cols = db.prepare('PRAGMA table_info(danh_gia)').all();
@@ -37,13 +42,13 @@ export function safeJsonParse(str, fallback) {
   }
 }
 
+/** Đánh giá trả cho khách: không kèm số điện thoại người viết. */
 export function formatReview(row) {
   if (!row) return null;
   return {
     id: row.id,
     productId: row.ma_san_pham,
     author: row.tac_gia,
-    phone: row.so_dien_thoai || '',
     rating: row.so_sao ?? 5,
     content: row.noi_dung,
     reply: row.tra_loi_admin || '',
@@ -84,8 +89,6 @@ export function formatProduct(row, reviewsList = null) {
     hasDiscount: Boolean(row.gia_goc && row.gia_goc > row.gia_ban),
     giamTruTrucTiep: row.giam_tru_truc_tiep ?? 0,
     discountAmount: row.giam_tru_truc_tiep ?? 0,
-    coTraGop: row.co_tra_gop ?? 1,
-    isInstallment: row.co_tra_gop ?? 1,
     hinhAnh: row.hinh_anh,
     img: row.hinh_anh,
     albumAnh,
@@ -279,6 +282,7 @@ try {
   if (addColumnIfMissing('ma_giam_gia', 'giam_toi_da', 'INTEGER')) {
     db.exec("UPDATE ma_giam_gia SET giam_toi_da = 1000000 WHERE ma_voucher = 'NETVIP' AND loai_giam_gia = 'percent'");
   }
+  addColumnIfMissing('ma_giam_gia', 'han_dung', 'TEXT'); // YYYY-MM-DD theo giờ Việt Nam, dùng được hết ngày đó; NULL = không hạn
   if (addColumnIfMissing('ma_giam_gia', 'chi_khach_moi', 'INTEGER DEFAULT 0')) {
     db.exec("UPDATE ma_giam_gia SET chi_khach_moi = 1 WHERE ma_voucher = 'NETNEW'");
   }
@@ -311,9 +315,6 @@ CREATE TABLE IF NOT EXISTS nguoi_dung (
 );
 `);
 
-// Trước đây bỏ trống email thì server tự đặt <sđt>@net.vn; đây không phải email thật của khách
-db.exec("UPDATE nguoi_dung SET email = '' WHERE email = so_dien_thoai || '@net.vn'");
-
 db.exec(`
 CREATE TABLE IF NOT EXISTS dia_chi_giao_hang (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -328,6 +329,25 @@ CREATE TABLE IF NOT EXISTS dia_chi_giao_hang (
 );
 CREATE INDEX IF NOT EXISTS idx_dia_chi_nguoi_dung ON dia_chi_giao_hang(ma_nguoi_dung);
 `);
+
+// Sửa dữ liệu cũ đúng một lần cho mỗi CSDL (PRAGMA user_version ghi lại bước đã chạy)
+const DATA_MIGRATIONS = [
+  () => {
+    // Trước đây bỏ trống email thì server tự đặt <sđt>@net.vn; đây không phải email thật của khách
+    db.exec("UPDATE nguoi_dung SET email = '' WHERE email = so_dien_thoai || '@net.vn'");
+    // Cửa hàng không còn trả góp
+    db.exec("UPDATE san_pham SET huy_hieu = '' WHERE huy_hieu = 'TRẢ GÓP 0%'");
+    db.exec("UPDATE cai_dat_cua_hang SET gia_tri = REPLACE(gia_tri, 'Trả góp 0% linh hoạt', 'Thanh toán COD hoặc quét mã QR') WHERE khoa = 'usps'");
+  },
+];
+
+const appliedMigrations = db.prepare('PRAGMA user_version').get().user_version;
+DATA_MIGRATIONS.slice(appliedMigrations).forEach((migrate, index) => {
+  withTransaction(() => {
+    migrate();
+    db.exec(`PRAGMA user_version = ${appliedMigrations + index + 1}`);
+  });
+});
 
 export function formatUser(row) {
   if (!row) return null;

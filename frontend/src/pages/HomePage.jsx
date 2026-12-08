@@ -1,12 +1,11 @@
 import React, { useState, useMemo } from 'react';
 import ProductCard from '../components/ProductCard.jsx';
 import Icon from '../components/Icon.jsx';
-import { ARTICLES } from '../data/articles.js';
+import { FAQS } from '../data/faqs.js';
 
 function HomePage({
   products = [],
   banners = [],
-  articles = [],
   faqs = [],
   settings = {},
   isLoading = false,
@@ -51,12 +50,11 @@ function HomePage({
     img: "src/assets/img/banner-accessories.png",
   };
 
-  const displayArticles = articles && articles.length > 0 ? articles : ARTICLES;
   const displayFaqs = faqs && faqs.length > 0 ? faqs : FAQS;
   const displayUsps = settings.usps && settings.usps.length > 0 ? settings.usps : [
     { title: "Cam kết chính hãng 100% VN/A", icon: "shield-check" },
     { title: "Giao nhanh 2h nội thành", icon: "truck" },
-    { title: "Trả góp 0% linh hoạt", icon: "credit-card" },
+    { title: "Thanh toán COD hoặc quét mã QR", icon: "credit-card" },
     { title: "Bảo hành chính hãng 12 tháng", icon: "shield" }
   ];
 
@@ -357,39 +355,7 @@ function HomePage({
         </div>
       </section>
 
-      {/* 8. ARTICLES */}
-      <section className="w-full pb-8 px-4 sm:px-8 lg:px-16 flex flex-col gap-6">
-        <div className="w-full flex justify-between items-end">
-          <div className="space-y-1">
-            <div className="text-[#0275A9] text-[11px] font-semibold uppercase tracking-wider">BÀI VIẾT NỔI BẬT</div>
-            <h2 className="text-[#141923] text-[20px] font-semibold tracking-tight">Chuyện công nghệ, dễ hiểu.</h2>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {displayArticles.map((art) => (
-            <div
-              key={art.id}
-              onClick={() => onShowToast(`Đang mở bài viết: "${art.title}"`, "info")}
-              className="bg-white rounded-xl border border-[#E5E8EC] overflow-hidden flex flex-col hover:shadow-md transition duration-200 cursor-pointer group"
-            >
-              <div className="h-48 overflow-hidden bg-[#F5F6F8]">
-                <img src={art.img} alt={art.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
-              </div>
-              <div className="p-5 flex flex-col gap-2 flex-1">
-                <span className="text-[10px] text-[#0275A9] font-semibold uppercase tracking-wider">{art.category}</span>
-                <h3 className="text-sm font-bold text-[#141923] group-hover:text-[#0275A9] transition line-clamp-2">{art.title}</h3>
-                <p className="text-xs text-[#707783] line-clamp-2">{art.excerpt}</p>
-                <div className="mt-auto pt-2 text-[11px] text-[#707783] flex justify-between">
-                  <span>{art.author}</span>
-                  <span>{art.time}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 9. FAQ ACCORDION */}
+      {/* 8. FAQ ACCORDION */}
       <section className="w-full px-4 sm:px-8 lg:px-16 py-8 bg-[#F5F6F8] rounded-2xl">
         <h2 className="text-[#141923] text-xl font-bold mb-6 text-center">Câu hỏi thường gặp</h2>
         <div className="max-w-3xl mx-auto space-y-3">

@@ -102,9 +102,8 @@ npm start
 │   │   └── db.js               # Kết nối SQLite & Hàm định dạng chuẩn hóa đơn hàng
 │   ├── routes/                 # Các API Endpoint (auth, products, orders, settings...)
 │   ├── database.sqlite         # File CSDL SQLite thực tế (10 bảng dữ liệu)
-│   ├── init_db.js              # Script khởi tạo/reset CSDL về trạng thái ban đầu
-│   ├── schema.sql              # Cấu trúc bảng CSDL (CREATE TABLE)
-│   ├── seed.sql                # Dữ liệu mẫu ban đầu (Sản phẩm, danh mục, voucher)
+│   ├── init_db.js              # Script reset CSDL về dữ liệu mẫu (có sao lưu bản cũ)
+│   ├── seed.sqlite             # CSDL mẫu: cấu trúc bảng, sản phẩm, danh mục, voucher
 │   ├── server.js               # File máy chủ chính Express.js
 │   └── package.json            # Khai báo thư viện Backend
 ├── frontend/
@@ -124,10 +123,9 @@ npm start
 ### Cách Reset lại Cơ sở dữ liệu về ban đầu (Khi cần)
 Nếu trong quá trình test dữ liệu bị lỗi hoặc muốn xóa sạch các đơn hàng thử nghiệm để trở về trạng thái gốc:
 ```bash
-cd backend
-node init_db.js
+npm run db:init
 ```
-Lệnh trên sẽ tự động đọc lại `schema.sql` và `seed.sql` để làm mới CSDL `database.sqlite`.
+Hãy dừng server trước khi chạy. Lệnh này đổi tên CSDL đang dùng (theo `DB_PATH` trong `backend/.env`) thành bản sao lưu `*.truoc-reset-<thời gian>.sqlite`, rồi chép lại dữ liệu mẫu từ `backend/seed.sqlite`.
 
 ---
 

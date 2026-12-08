@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { db, safeJsonParse } from '../config/db.js';
-import { getCustomerSession } from '../middleware/adminAuth.js';
-import { evaluateVoucher, formatVoucher, normalizeVoucherCode, normalizeVoucherType } from '../services/vouchers.js';
+import { getAdminSession, getCustomerSession } from '../middleware/adminAuth.js';
+import {
+  evaluateVoucher, formatVoucher, isExpired, normalizeVoucherCode, normalizeVoucherType, voucherProblem,
+} from '../services/vouchers.js';
 
 const router = Router();
 
@@ -24,33 +26,31 @@ router.get('/categories', (req, res) => {
   })));
 });
 
-// GET /api/vouchers
+// GET /api/vouchers - khách chỉ thấy mã còn hạn, admin thấy tất cả
 router.get('/vouchers', (req, res) => {
-  const rows = db.prepare('SELECT * FROM ma_giam_gia').all();
-  res.json(rows.map(formatVoucher));
+  const vouchers = db.prepare('SELECT * FROM ma_giam_gia').all().map(formatVoucher);
+  res.json(getAdminSession(req) ? vouchers : vouchers.filter((voucher) => !isExpired(voucher)));
 });
 
-// POST /api/vouchers (Tạo/Cập nhật voucher mới vào SQLite)
+// POST /api/vouchers - admin tạo mới hoặc ghi đè mã cùng tên
 router.post('/vouchers', (req, res) => {
-  const {
-    code, maVoucher, discountType, loaiGiamGia, value, giaTriGiam, discount, minOrder, donToiThieu, minSpend, desc, moTa,
-    maxDiscount, newCustomerOnly,
-  } = req.body || {};
-  const cleanCode = normalizeVoucherCode(code || maVoucher);
-  if (!cleanCode) {
-    return res.status(400).json({ error: 'Mã voucher không được để trống' });
-  }
-  const type = normalizeVoucherType(discountType || loaiGiamGia || (discount ? 'fixed' : 'percent'));
-  const val = Number(value ?? giaTriGiam ?? discount ?? 0);
-  const minOrd = Number(minOrder ?? donToiThieu ?? minSpend ?? 0);
-  const description = desc || moTa || '';
+  const body = req.body || {};
+  const code = normalizeVoucherCode(body.code);
+  const type = normalizeVoucherType(body.discountType);
+  const value = Number(body.value);
+  const expiresAt = String(body.expiresAt || '');
+  const message = voucherProblem({ code, type, value, expiresAt });
+  if (message) return res.status(400).json({ message });
 
-  const insertSql = `
-    INSERT OR REPLACE INTO ma_giam_gia (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta, giam_toi_da, chi_khach_moi)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `;
-  db.prepare(insertSql).run(cleanCode, type, val, minOrd, description, Number(maxDiscount) || null, newCustomerOnly ? 1 : 0);
-  res.status(201).json(formatVoucher(db.prepare('SELECT * FROM ma_giam_gia WHERE ma_voucher = ?').get(cleanCode)));
+  db.prepare(`
+    INSERT OR REPLACE INTO ma_giam_gia
+      (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta, giam_toi_da, chi_khach_moi, han_dung)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    code, type, value, Number(body.minOrder) || 0, String(body.desc || ''),
+    Number(body.maxDiscount) || null, body.newCustomerOnly ? 1 : 0, expiresAt || null,
+  );
+  res.status(201).json(formatVoucher(db.prepare('SELECT * FROM ma_giam_gia WHERE ma_voucher = ?').get(code)));
 });
 
 // DELETE /api/vouchers/:code (Xóa voucher khỏi SQLite)

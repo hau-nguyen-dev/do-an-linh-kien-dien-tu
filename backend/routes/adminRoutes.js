@@ -6,18 +6,17 @@ import {
   issueToken,
   requireAdmin,
 } from '../middleware/adminAuth.js';
-import { createFailureLimiter } from '../middleware/failureLimiter.js';
+import { createLoginGuard } from '../middleware/failureLimiter.js';
 
 const router = Router();
 
-const loginLimiter = createFailureLimiter({ maxFailures: 5, windowMs: 15 * 60 * 1000 });
+const loginGuard = createLoginGuard();
 
 // POST /api/admin/login
 router.post('/login', (req, res) => {
-  // Giới hạn theo cả IP lẫn tên đăng nhập để không né được bằng cách đổi IP
   const username = String(req.body?.username || '').trim();
-  const keys = [`ip:${req.ip}`, `user:${username.toLowerCase()}`];
-  if (keys.some((key) => loginLimiter.isLocked(key))) {
+  const account = username.toLowerCase();
+  if (loginGuard.isLocked(req.ip, account)) {
     return res.status(429).json({ success: false, message: 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
   }
 
@@ -27,11 +26,11 @@ router.post('/login', (req, res) => {
   }
 
   if (!authenticateAdmin(username, password)) {
-    keys.forEach((key) => loginLimiter.record(key));
+    loginGuard.recordFailure(req.ip, account);
     return res.status(401).json({ success: false, message: 'Tên đăng nhập hoặc mật khẩu không đúng.' });
   }
 
-  keys.forEach((key) => loginLimiter.clear(key));
+  loginGuard.clear(req.ip, account);
   res.json({ success: true, token: issueToken(username), username });
 });
 
@@ -46,7 +45,8 @@ router.post('/change-password', requireAdmin, (req, res) => {
   const newPassword = String(req.body?.newPassword || '');
 
   if (!authenticateAdmin(req.admin.sub, currentPassword)) {
-    return res.status(401).json({ success: false, message: 'Mật khẩu hiện tại không đúng.' });
+    // Không dùng 401: trang admin hiểu 401 là hết phiên và sẽ đăng xuất
+    return res.status(400).json({ success: false, message: 'Mật khẩu hiện tại không đúng.' });
   }
   if (!isValidNewPassword(newPassword)) {
     return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });

@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { db, formatProduct, formatReview, safeJsonParse } from '../config/db.js';
+import { db, formatProduct, formatReview } from '../config/db.js';
+import { requireAdmin, requireCustomer } from '../middleware/adminAuth.js';
+import { addReview, refreshRating, ReviewError } from '../services/reviews.js';
 
 export function toVietnameseSlug(str) {
   if (!str) return '';
@@ -17,8 +19,8 @@ export function toVietnameseSlug(str) {
 
 const router = Router();
 
-// GET /api/products/reviews (Lấy toàn bộ đánh giá từ bảng danh_gia độc lập cho Admin)
-router.get('/reviews', (req, res) => {
+// GET /api/products/reviews - toàn bộ đánh giá kèm số điện thoại, chỉ admin
+router.get('/reviews', requireAdmin, (req, res) => {
   const rows = db.prepare(`
     SELECT d.id, d.ma_san_pham as productId, s.ten as productName, s.hinh_anh as productImg,
            d.tac_gia as author, d.so_dien_thoai as phone, d.so_sao as rating,
@@ -54,17 +56,7 @@ router.delete('/reviews/:revId', (req, res) => {
   const prodId = targetRev.ma_san_pham;
   db.prepare('DELETE FROM danh_gia WHERE id = ?').run(revId);
 
-  // Tự động tính toán lại điểm trung bình và số lượt đánh giá
-  const stats = db.prepare('SELECT COUNT(*) as count, AVG(so_sao) as avgRating FROM danh_gia WHERE ma_san_pham = ?').get(prodId);
-  const count = stats.count || 0;
-  const avgRating = count > 0 ? Number(stats.avgRating.toFixed(1)) : 5.0;
-
-  db.prepare('UPDATE san_pham SET so_luot_danh_gia = ?, diem_danh_gia = ? WHERE id = ?').run(
-    count,
-    avgRating,
-    prodId
-  );
-
+  refreshRating(prodId);
   res.json({ success: true, revId, deleted: true });
 });
 
@@ -126,51 +118,22 @@ router.get('/:id/reviews', (req, res) => {
   res.json(revRows.map(formatReview));
 });
 
-// POST /api/products/:id/reviews (Khách hàng gửi nhận xét mới vào bảng danh_gia trong SQLite)
-router.post('/:id/reviews', (req, res) => {
-  const idOrSlug = req.params.id;
-  const row = db.prepare('SELECT id FROM san_pham WHERE id = ? OR duong_dan = ?').get(idOrSlug, idOrSlug);
-  if (!row) {
-    return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+// POST /api/products/:id/reviews - khách đã nhận hàng mới đánh giá được
+router.post('/:id/reviews', requireCustomer, (req, res) => {
+  const product = db.prepare('SELECT id FROM san_pham WHERE id = ? OR duong_dan = ?').get(req.params.id, req.params.id);
+  if (!product) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+  try {
+    const { row, reviewCount, rating } = addReview({
+      productId: product.id,
+      customerPhone: req.customer.sub,
+      rating: req.body?.rating,
+      content: req.body?.content,
+    });
+    res.status(201).json({ success: true, review: formatReview(row), reviewCount, rating });
+  } catch (err) {
+    if (!(err instanceof ReviewError)) throw err;
+    res.status(err.status).json({ success: false, message: err.message });
   }
-
-  const rev = req.body;
-  const newId = rev.id || 'rev_' + Date.now();
-  const author = (rev.author || 'Khách hàng').trim();
-  const phone = (rev.phone || '').trim();
-  const rating = Number(rev.rating) || 5;
-  const content = (rev.content || '').trim();
-  const verified = rev.verified !== undefined ? (rev.verified ? 1 : 0) : 1;
-  const date = rev.date || new Date().toLocaleDateString('vi-VN');
-
-  db.prepare(`
-    INSERT INTO danh_gia (id, ma_san_pham, tac_gia, so_dien_thoai, so_sao, noi_dung, da_mua_hang, ngay_tao)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(newId, row.id, author, phone, rating, content, verified, date);
-
-  // Cập nhật lại số liệu thống kê tổng hợp trên san_pham
-  const stats = db.prepare('SELECT COUNT(*) as count, AVG(so_sao) as avgRating FROM danh_gia WHERE ma_san_pham = ?').get(row.id);
-  const count = stats.count || 0;
-  const avgRating = count > 0 ? Number(stats.avgRating.toFixed(1)) : 5.0;
-
-  db.prepare('UPDATE san_pham SET so_luot_danh_gia = ?, diem_danh_gia = ? WHERE id = ?').run(
-    count,
-    avgRating,
-    row.id
-  );
-
-  const newRevObj = {
-    id: newId,
-    productId: row.id,
-    author,
-    phone,
-    rating,
-    content,
-    verified: Boolean(verified),
-    date,
-  };
-
-  res.status(201).json({ success: true, review: newRevObj, reviewCount: count, rating: avgRating });
 });
 
 // POST /api/products (Thêm sản phẩm mới cho Admin)
@@ -189,7 +152,6 @@ router.post('/', (req, res) => {
   const giamTruTrucTiep = p.giamTruTrucTiep !== undefined
     ? Number(p.giamTruTrucTiep)
     : (p.discountAmount !== undefined ? Number(p.discountAmount) : (giaGoc && giaGoc > giaBan ? giaGoc - giaBan : 0));
-  const coTraGop = p.isInstallment !== undefined ? (p.isInstallment ? 1 : 0) : (p.coTraGop !== undefined ? (p.coTraGop ? 1 : 0) : 1);
   const hinhAnh = p.img || p.hinhAnh || '';
   const albumAnh = p.gallery || p.albumAnh || [];
   const thongSoNgan = p.specsShort !== undefined ? p.specsShort : (p.thongSoNgan || '');
@@ -206,9 +168,9 @@ router.post('/', (req, res) => {
   const insertSql = `
     INSERT INTO san_pham (
       id, duong_dan, ten, ten_day_du, thuong_hieu, ten_thuong_hieu, ma_danh_muc, ten_danh_muc,
-      gia_ban, gia_goc, giam_tru_truc_tiep, co_tra_gop, hinh_anh, album_anh, diem_danh_gia, so_luot_danh_gia,
+      gia_ban, gia_goc, giam_tru_truc_tiep, hinh_anh, album_anh, diem_danh_gia, so_luot_danh_gia,
       thong_so_ngan, thong_so_ky_thuat, qua_tang, huy_hieu, bai_viet_mo_ta, nhom_phan_loai, bien_the, danh_gia, ton_kho, trang_thai
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   db.prepare(insertSql).run(
@@ -223,7 +185,6 @@ router.post('/', (req, res) => {
     giaBan,
     giaGoc,
     giamTruTrucTiep,
-    coTraGop,
     hinhAnh,
     JSON.stringify(albumAnh),
     p.diemDanhGia || p.rating || 5.0,
@@ -311,7 +272,6 @@ router.put('/:id', (req, res) => {
     giamTruTrucTiep = current.giam_tru_truc_tiep;
   }
 
-  const coTraGop = p.isInstallment !== undefined ? (p.isInstallment ? 1 : 0) : (p.coTraGop !== undefined ? (p.coTraGop ? 1 : 0) : current.co_tra_gop);
   const hinhAnh = p.img ?? p.hinhAnh ?? current.hinh_anh;
   const baiVietMoTa = p.desc ?? p.baiVietMoTa ?? current.bai_viet_mo_ta;
   const tonKho = p.stock !== undefined ? Number(p.stock) : (p.tonKho !== undefined ? Number(p.tonKho) : current.ton_kho);
@@ -336,7 +296,6 @@ router.put('/:id', (req, res) => {
       gia_ban = ?,
       gia_goc = ?,
       giam_tru_truc_tiep = ?,
-      co_tra_gop = ?,
       hinh_anh = ?,
       bai_viet_mo_ta = ?,
       ton_kho = ?,
@@ -362,7 +321,6 @@ router.put('/:id', (req, res) => {
     giaBan,
     giaGoc,
     giamTruTrucTiep,
-    coTraGop,
     hinhAnh,
     baiVietMoTa,
     tonKho,

@@ -1,36 +1,3 @@
-export const ARTICLES = [
-  {
-    id: 1,
-    title: "Chọn điện thoại theo nhu cầu, đừng chỉ theo thông số",
-    category: "TƯ VẤN MUA",
-    time: "5 phút đọc",
-    author: "BTV Hoàng Sơn",
-    date: "20/10/2026",
-    img: "src/assets/img/article-1.png",
-    excerpt: "Thông số megapixel camera hay dung lượng RAM khủng có thực sự mang lại trải nghiệm mượt mà mỗi ngày? Cùng nét. bóc tách những tiêu chí chọn mua thiết thực nhất.",
-  },
-  {
-    id: 2,
-    title: "Những thiết bị đáng mang trong balo cho ngày bận rộn",
-    category: "PHONG CÁCH SỐ",
-    time: "4 phút đọc",
-    author: "Mai Phương",
-    date: "18/10/2026",
-    img: "src/assets/img/article-2.png",
-    excerpt: "Gọn gàng, đa năng và bền bỉ: Điểm danh 5 món đồ công nghệ không thể thiếu để duy trì năng suất làm việc từ văn phòng ra quán cafe.",
-  },
-  {
-    id: 3,
-    title: "Mẹo tối ưu pin và nhiệt độ giúp laptop dùng bền hơn",
-    category: "MẸO CÔNG NGHỆ",
-    time: "6 phút đọc",
-    author: "KTV Minh Trí",
-    date: "15/10/2026",
-    img: "src/assets/img/article-3.png",
-    excerpt: "Không cần quạt tản nhiệt cồng kềnh, chỉ với 4 thói quen sạc pin đúng chuẩn và thiết lập hệ thống cơ bản, chiếc máy tính của bạn sẽ luôn mát mẻ và bền bỉ.",
-  },
-];
-
 export const FAQS = [
   {
     q: "1. Sản phẩm tại nét. có được bảo hành chính hãng toàn quốc không?",

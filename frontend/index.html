@@ -12,15 +12,12 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Lucide Icons (SVG Vector System) -->
-  <script crossorigin src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 
   <!-- React 18, ReactDOM & Babel Standalone (Zero-config client runtime) -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone@8.1.6/babel.min.js"></script>
 
   <!-- Tailwind Configuration matching Figma tokens -->
   <script>
@@ -99,39 +96,6 @@ const STORE_LOCATIONS = [
  * Global Utility Functions & Helpers
  */
 
-const ARTICLES = [
-  {
-    id: 1,
-    title: "Chọn điện thoại theo nhu cầu, đừng chỉ theo thông số",
-    category: "TƯ VẤN MUA",
-    time: "5 phút đọc",
-    author: "BTV Hoàng Sơn",
-    date: "20/10/2026",
-    img: "src/assets/img/article-1.png",
-    excerpt: "Thông số megapixel camera hay dung lượng RAM khủng có thực sự mang lại trải nghiệm mượt mà mỗi ngày? Cùng nét. bóc tách những tiêu chí chọn mua thiết thực nhất.",
-  },
-  {
-    id: 2,
-    title: "Những thiết bị đáng mang trong balo cho ngày bận rộn",
-    category: "PHONG CÁCH SỐ",
-    time: "4 phút đọc",
-    author: "Mai Phương",
-    date: "18/10/2026",
-    img: "src/assets/img/article-2.png",
-    excerpt: "Gọn gàng, đa năng và bền bỉ: Điểm danh 5 món đồ công nghệ không thể thiếu để duy trì năng suất làm việc từ văn phòng ra quán cafe.",
-  },
-  {
-    id: 3,
-    title: "Mẹo tối ưu pin và nhiệt độ giúp laptop dùng bền hơn",
-    category: "MẸO CÔNG NGHỆ",
-    time: "6 phút đọc",
-    author: "KTV Minh Trí",
-    date: "15/10/2026",
-    img: "src/assets/img/article-3.png",
-    excerpt: "Không cần quạt tản nhiệt cồng kềnh, chỉ với 4 thói quen sạc pin đúng chuẩn và thiết lập hệ thống cơ bản, chiếc máy tính của bạn sẽ luôn mát mẻ và bền bỉ.",
-  },
-];
-
 const FAQS = [
   {
     q: "1. Sản phẩm tại nét. có được bảo hành chính hãng toàn quốc không?",
@@ -150,6 +114,52 @@ const FAQS = [
     a: "Nếu thiết bị phát sinh lỗi phần cứng từ nhà sản xuất trong vòng 30 ngày đầu tiên tính từ thời điểm nhận hàng, nét. hỗ trợ đổi ngay một thân máy mới 100% cùng model và màu sắc, không phát sinh bất kỳ phụ phí nào.",
   },
 ];
+
+// Nội dung trang chính sách, mở bằng #/policy/<slug>. Nội dung phải khớp với mục Câu hỏi thường gặp.
+const POLICIES = {
+  "bao-hanh": {
+    title: "Chính sách bảo hành",
+    sections: [
+      { heading: "Thời hạn", text: "Sản phẩm do nét. bán ra là hàng chính hãng, bảo hành 12 tháng tính từ ngày nhận hàng." },
+      { heading: "Nơi bảo hành", text: "Bạn có thể mang máy đến trung tâm bảo hành ủy quyền của hãng trên toàn quốc hoặc cửa hàng nét. gần nhất." },
+      { heading: "Không áp dụng", text: "Máy rơi vỡ, vào nước, cháy nổ do nguồn điện hoặc đã bị tháo sửa ở nơi không được ủy quyền." },
+    ],
+  },
+  "doi-tra": {
+    title: "Chính sách đổi trả 30 ngày",
+    sections: [
+      { heading: "Điều kiện", text: "Trong 30 ngày đầu kể từ khi nhận hàng, nếu máy có lỗi phần cứng do nhà sản xuất, nét. đổi máy mới cùng mẫu và màu, không thu thêm phí." },
+      { heading: "Cần chuẩn bị", text: "Mã đơn hàng, máy cùng đầy đủ hộp và phụ kiện đi kèm." },
+      { heading: "Cách thực hiện", text: "Gọi hotline hoặc đến cửa hàng để được kiểm tra máy trước khi đổi." },
+    ],
+  },
+  "giao-hang": {
+    title: "Giao hàng và thanh toán",
+    sections: [
+      { heading: "Phí giao hàng", text: "Đơn đặt trên website được miễn phí giao hàng." },
+      { heading: "Thanh toán", text: "Bạn có thể trả tiền mặt khi nhận hàng (COD) hoặc chuyển khoản bằng mã QR. Đơn chuyển khoản quá hạn thanh toán ghi trên đơn sẽ tự hủy." },
+      { heading: "Hủy đơn", text: "Bạn tự hủy được đơn trong mục Đơn hàng của tôi khi cửa hàng chưa xử lý và bạn chưa thanh toán." },
+    ],
+  },
+  "dieu-khoan": {
+    title: "Điều khoản sử dụng",
+    sections: [
+      { heading: "Tài khoản", text: "Bạn cần tài khoản để đặt hàng và chịu trách nhiệm giữ kín mật khẩu của mình." },
+      { heading: "Giá và tồn kho", text: "Giá áp dụng là giá tại thời điểm đặt hàng thành công. Nếu sản phẩm vừa hết hàng, website sẽ báo trước khi tạo đơn." },
+      { heading: "Đánh giá", text: "Chỉ khách đã nhận hàng mới đánh giá được sản phẩm. Cửa hàng có thể gỡ nội dung xúc phạm hoặc quảng cáo." },
+    ],
+  },
+  "bao-mat": {
+    title: "Chính sách bảo mật",
+    sections: [
+      { heading: "Thông tin thu thập", text: "Họ tên, số điện thoại, email (nếu bạn nhập), địa chỉ nhận hàng và lịch sử đơn hàng." },
+      { heading: "Mục đích", text: "Xử lý đơn, giao hàng, bảo hành và trả lời câu hỏi của bạn. Số điện thoại của bạn không hiển thị công khai trên website." },
+      { heading: "Quyền của bạn", text: "Bạn tự sửa thông tin và địa chỉ trong trang tài khoản, hoặc gọi hotline để yêu cầu xóa tài khoản." },
+    ],
+  },
+};
+
+const STORES_SLUG = "cua-hang";
 
 const AVAILABLE_VOUCHERS = [
   { code: 'NETNEW', discountType: 'fixed', value: 200000, desc: 'Giảm 200.000₫ cho khách hàng mới', minOrder: 1000000 },
@@ -349,32 +359,47 @@ function cartItemLabel(item) {
 
 /**
  * Phân tích hash route URL của trình duyệt thành route object
- * Hỗ trợ các trang: home, pdp, category, checkout, order-success, orders, account
+ * Hỗ trợ các trang: home, pdp, category, checkout, order-success, orders, account, wishlist, policy
  */
 function parseRoute(hashString) {
   const hash = hashString ? hashString.replace(/^#\/?/, "") : "";
   if (!hash) return { page: "home" };
 
-  const parts = hash.split("/");
+  // "category/all?q=iphone" -> đường dẫn và tham số
+  const [pathname, search = ""] = hash.split("?");
+  const params = new URLSearchParams(search);
+  const parts = pathname.split("/");
   if (parts[0] === "product" && parts[1]) {
     return { page: "pdp", productId: parts[1] };
   }
   if (parts[0] === "category" && parts[1]) {
-    return { page: "category", categorySlug: parts[1] };
-  }
-  if (parts[0] === "checkout") {
-    return { page: "checkout" };
+    return { page: "category", categorySlug: parts[1], searchQuery: params.get("q") || "", filter: params.get("filter") || "" };
   }
   if (parts[0] === "order-success" && parts[1]) {
     return { page: "order-success", orderId: parts[1] };
   }
-  if (parts[0] === "orders") {
-    return { page: "orders" };
+  if (parts[0] === "policy" && parts[1]) {
+    return { page: "policy", policySlug: parts[1] };
   }
-  if (parts[0] === "account") {
-    return { page: "account" };
+  if (["checkout", "orders", "account", "wishlist"].includes(parts[0])) {
+    return { page: parts[0] };
   }
   return { page: "home" };
+}
+
+/** Chữ thường, bỏ dấu tiếng Việt: "Điện thoại" -> "dien thoai" */
+function normalizeText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase();
+}
+
+/** Sản phẩm khớp khi chứa mọi từ khách gõ, không cần đúng dấu hay đúng thứ tự */
+function matchesSearch(product, query) {
+  const haystack = normalizeText([product.name, product.brand, product.brandLabel, product.categoryLabel, product.specsShort].join(' '));
+  return normalizeText(query).split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
 }
 
 const INPUT_CLASS = "w-full p-2.5 border border-[#E5E8EC] rounded-xl focus:border-[#0275A9] focus:outline-none";
@@ -975,6 +1000,24 @@ function Toast({ toast }) {
 
 
 
+const NAV_CATEGORIES = [
+  { name: "Điện thoại", link: "#/category/phones" },
+  { name: "Laptop", link: "#/category/laptops" },
+  { name: "Máy tính bảng", link: "#/category/tablets" },
+  { name: "Âm thanh", link: "#/category/audio" },
+  { name: "Đồng hồ", link: "#/category/watches" },
+  { name: "Phụ kiện", link: "#/category/accessories" },
+];
+
+// Menu điện thoại gồm cả các mục mà thanh trên cùng ẩn đi ở màn hình nhỏ
+const MOBILE_LINKS = [
+  { name: "Tất cả sản phẩm", link: "#/category/all" },
+  ...NAV_CATEGORIES,
+  { name: "Góc giá tốt", link: "#/category/all?filter=discount" },
+  { name: "Sản phẩm yêu thích", link: "#/wishlist" },
+  { name: "Đơn hàng của tôi", link: "#/orders" },
+];
+
 function Header({
   currentRoute,
   navigate,
@@ -989,9 +1032,9 @@ function Header({
   currentUser,
   setIsCartOpen,
   setIsAuthOpen,
+  isMobileMenuOpen,
   setIsMobileMenuOpen,
   searchInputRef,
-  showToast,
   storeSettings = {}
 }) {
   const hotline = storeSettings?.hotline || "1900 6868";
@@ -1010,12 +1053,10 @@ function Header({
             </a>
             <span className="opacity-60">·</span>
             <a
-              href="#/category/all"
-              onClick={() => showToast && showToast("Hệ thống 4 cửa hàng tại Hà Nội & TP.HCM", "info")}
+              href="#/policy/cua-hang"
               className="hover:text-[#9FCBE2] transition flex items-center gap-1"
             >
               <span>Hệ thống cửa hàng</span>
-              <span>↗</span>
             </a>
           </div>
         </div>
@@ -1105,13 +1146,7 @@ function Header({
           <div className="flex items-center gap-4 sm:gap-6 shrink-0">
             {/* Wishlist Button */}
             <button
-              onClick={() => {
-                if (!wishlist || wishlist.length === 0) {
-                  showToast && showToast("Bạn chưa lưu sản phẩm yêu thích nào!", "info");
-                } else {
-                  showToast && showToast(`Bạn đang lưu ${wishlist.length} sản phẩm yêu thích!`, "info");
-                }
-              }}
+              onClick={() => navigate("#/wishlist")}
               className="hidden md:flex items-center gap-2 text-[#141923] hover:text-[#0275A9] transition relative"
               title="Danh sách yêu thích"
             >
@@ -1135,6 +1170,7 @@ function Header({
             {/* Account Button */}
             <button
               onClick={() => setIsAuthOpen && setIsAuthOpen(true)}
+              aria-label={currentUser ? `Tài khoản ${currentUser.name}` : "Tài khoản"}
               className="flex items-center gap-[9px] text-[#141923] hover:text-[#0275A9] transition cursor-pointer"
             >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -1151,6 +1187,7 @@ function Header({
             {/* Cart Button */}
             <button
               onClick={() => setIsCartOpen && setIsCartOpen(true)}
+              aria-label={`Giỏ hàng (${totalCartCount})`}
               className="flex items-center gap-[9px] text-[#141923] hover:text-[#0275A9] transition relative cursor-pointer"
             >
               <div className="relative">
@@ -1166,16 +1203,17 @@ function Header({
                   </span>
                 )}
               </div>
-              <div className="text-[12px] font-normal">
+              <div className="hidden sm:block text-[12px] font-normal">
                 Giỏ hàng (<span>{totalCartCount}</span>)
               </div>
             </button>
 
             {/* Mobile Hamburger Button */}
             <button
-              onClick={() => setIsMobileMenuOpen && setIsMobileMenuOpen(true)}
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="lg:hidden p-2 text-[#141923] hover:text-[#0275A9]"
-              aria-label="Mở menu"
+              aria-label={isMobileMenuOpen ? "Đóng menu" : "Mở menu"}
+              aria-expanded={isMobileMenuOpen}
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="4" x2="20" y1="12" y2="12" />
@@ -1186,6 +1224,21 @@ function Header({
           </div>
         </div>
       </div>
+
+      {isMobileMenuOpen && (
+        <nav aria-label="Menu" className="lg:hidden w-full max-h-[70vh] overflow-y-auto border-t border-[#E5E8EC] bg-white px-4 py-2">
+          {MOBILE_LINKS.map((item) => (
+            <a
+              key={item.link}
+              href={item.link}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="block py-3 text-sm font-medium text-[#141923] border-b border-[#F1F3F5] last:border-0"
+            >
+              {item.name}
+            </a>
+          ))}
+        </nav>
+      )}
 
       {/* 3. Category Navigation Bar */}
       <nav className="DanhMCIUHNg w-full h-[48px] border-t border-[#E5E8EC] hidden lg:flex items-center">
@@ -1199,14 +1252,7 @@ function Header({
           </div>
 
           <div className="flex items-center gap-8 shrink-0">
-            {[
-              { name: "Điện thoại", link: "#/category/phones" },
-              { name: "Laptop", link: "#/category/laptops" },
-              { name: "Máy tính bảng", link: "#/category/tablets" },
-              { name: "Âm thanh", link: "#/category/audio" },
-              { name: "Đồng hồ", link: "#/category/watches" },
-              { name: "Phụ kiện", link: "#/category/accessories" },
-            ].map((cat) => (
+            {NAV_CATEGORIES.map((cat) => (
               <a
                 key={cat.name}
                 href={cat.link}
@@ -1246,7 +1292,7 @@ function Header({
 
 
 
-function Footer({ navigate, showToast, storeSettings = {} }) {
+function Footer({ storeSettings = {} }) {
   const hotline = storeSettings?.hotline || "1900 6868";
   return (
 <footer className="ChnTrang w-full bg-[#FFFFFF] border-t border-[#E5E8EC] pt-12 pb-8 text-[#707783] text-[13px]">
@@ -1254,7 +1300,7 @@ function Footer({ navigate, showToast, storeSettings = {} }) {
           <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 pb-10 border-b border-[#E5E8EC]">
           {/* Brand Col */}
           <div className="lg:col-span-2 space-y-4">
-            <a href="#/" onClick={() => navigate("#/")} className="Logo flex items-baseline">
+            <a href="#/" className="Logo flex items-baseline">
               <span className="text-[#141923] text-[32px] font-extrabold tracking-tight">nét</span>
               <span className="text-[#0275A9] text-[32px] font-extrabold">.</span>
             </a>
@@ -1271,10 +1317,9 @@ function Footer({ navigate, showToast, storeSettings = {} }) {
           <div>
             <h4 className="text-[#141923] font-semibold mb-3">Về nét.</h4>
             <ul className="space-y-2 text-[12px]">
-              <li><a href="#/" onClick={() => navigate("#/")} className="hover:text-[#0275A9] transition">Giới thiệu thương hiệu</a></li>
-              <li><a href="#/category/all" onClick={() => navigate("#/category/all")} className="hover:text-[#0275A9] transition">Hệ thống 4 cửa hàng</a></li>
-              <li><a href="#/" onClick={() => showToast("Đang cập nhật trang tuyển dụng nét.", "info")} className="hover:text-[#0275A9] transition">Tuyển dụng nhân tài</a></li>
-              <li><a href="#/" onClick={() => showToast("Chính sách hợp tác doanh nghiệp B2B", "info")} className="hover:text-[#0275A9] transition">Hợp tác kinh doanh</a></li>
+              <li><a href="#/policy/cua-hang" className="hover:text-[#0275A9] transition">Hệ thống cửa hàng</a></li>
+              <li><a href="#/category/all" className="hover:text-[#0275A9] transition">Tất cả sản phẩm</a></li>
+              <li><a href="#/category/all?filter=discount" className="hover:text-[#0275A9] transition">Góc giá tốt</a></li>
             </ul>
           </div>
 
@@ -1282,10 +1327,10 @@ function Footer({ navigate, showToast, storeSettings = {} }) {
           <div>
             <h4 className="text-[#141923] font-semibold mb-3">Hỗ trợ khách hàng</h4>
             <ul className="space-y-2 text-[12px]">
-              <li><a href="#/orders" onClick={() => navigate("#/orders")} className="hover:text-[#0275A9] transition">Tra cứu đơn hàng</a></li>
-              <li><a href="#/" onClick={() => showToast("Bảo hành chính hãng 12 tháng tại các trung tâm ủy quyền toàn quốc", "info")} className="hover:text-[#0275A9] transition">Chính sách bảo hành</a></li>
-              <li><a href="#/" onClick={() => showToast("Chính sách đổi mới 1 đổi 1 trong 30 ngày cho lỗi phần cứng", "info")} className="hover:text-[#0275A9] transition">Chính sách đổi trả 30 ngày</a></li>
-              <li><a href="#/" onClick={() => showToast("Giao hàng hỏa tốc 2 giờ nội thành", "info")} className="hover:text-[#0275A9] transition">Giao hàng hỏa tốc 2h</a></li>
+              <li><a href="#/orders" className="hover:text-[#0275A9] transition">Đơn hàng của tôi</a></li>
+              <li><a href="#/policy/bao-hanh" className="hover:text-[#0275A9] transition">Chính sách bảo hành</a></li>
+              <li><a href="#/policy/doi-tra" className="hover:text-[#0275A9] transition">Chính sách đổi trả 30 ngày</a></li>
+              <li><a href="#/policy/giao-hang" className="hover:text-[#0275A9] transition">Giao hàng và thanh toán</a></li>
             </ul>
           </div>
 
@@ -1294,9 +1339,7 @@ function Footer({ navigate, showToast, storeSettings = {} }) {
             <h4 className="text-[#141923] font-semibold mb-3">Thanh toán an toàn</h4>
             <div className="flex flex-wrap gap-2 text-[11px] text-[#141923]">
               <span className="px-2 py-1 bg-[#F5F6F8] rounded border border-[#E5E8EC]">VietQR</span>
-              <span className="px-2 py-1 bg-[#F5F6F8] rounded border border-[#E5E8EC]">Thẻ Visa/Master</span>
               <span className="px-2 py-1 bg-[#F5F6F8] rounded border border-[#E5E8EC]">COD Tiền mặt</span>
-              <span className="px-2 py-1 bg-[#F5F6F8] rounded border border-[#E5E8EC]">Trả góp 0%</span>
             </div>
             <div className="mt-4">
               <span className="inline-block px-3 py-1 bg-[#EAF4FA] text-[#0275A9] font-bold text-xs rounded-full">
@@ -1309,8 +1352,8 @@ function Footer({ navigate, showToast, storeSettings = {} }) {
         <div className="w-full pt-6 flex flex-col sm:flex-row justify-between items-center text-[11px] text-[#707783] gap-3">
           <div>© 2026 nét. Corporation. All rights reserved. Bản quyền thuộc về nét. công nghệ đúng gu.</div>
           <div className="flex gap-4">
-            <button type="button" onClick={() => showToast("Điều khoản sử dụng: Khách hàng được đổi mới 1-1 trong 30 ngày và bảo hành chính hãng 12 tháng.", "info")} className="hover:underline cursor-pointer">Điều khoản sử dụng</button>
-            <button type="button" onClick={() => showToast("Chính sách bảo mật: Cam kết bảo mật thông tin cá nhân khách hàng 100% theo quy định pháp luật.", "info")} className="hover:underline cursor-pointer">Chính sách bảo mật</button>
+            <a href="#/policy/dieu-khoan" className="hover:underline">Điều khoản sử dụng</a>
+            <a href="#/policy/bao-mat" className="hover:underline">Chính sách bảo mật</a>
           </div>
         </div>
         </div>
@@ -1683,7 +1726,7 @@ function VoucherModal({ isOpen, onClose, cartSubtotal, onSelectVoucher, currentC
             </div>
             <div>
               <h3 className="font-bold text-[#141923] text-base">Kho ưu đãi nét.</h3>
-              <p className="text-[11px] text-[#707783]">Chọn mã giảm giá đồng bộ từ SQLite Database</p>
+              <p className="text-[11px] text-[#707783]">Chọn mã giảm giá cho đơn hàng của bạn</p>
             </div>
           </div>
           <button
@@ -1730,6 +1773,7 @@ function VoucherModal({ isOpen, onClose, cartSubtotal, onSelectVoucher, currentC
                       <div className="font-semibold text-xs text-[#141923] mt-1">{v.desc || v.description}</div>
                       <div className="text-[11px] text-[#707783] mt-0.5">
                         Đơn tối thiểu: {formatVND(v.minOrder || 0)}
+                        {v.expiresAt && ` · Hạn dùng: ${v.expiresAt.split("-").reverse().join("/")}`}
                       </div>
                     </div>
                     <button
@@ -2124,37 +2168,28 @@ function OrderDetailModal({ order, isOpen, onClose, onCancelOrder, onReorder }) 
 function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
-  const [author, setAuthor] = useState("");
-  const [phone, setPhone] = useState("");
   const [content, setContent] = useState("");
-  const [verifiedBuyer, setVerifiedBuyer] = useState(true);
+  const [error, setError] = useState("");
+  const [isSending, setIsSending] = useState(false);
 
   if (!isOpen || !product) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!author.trim() || !content.trim()) {
-      alert("Vui lòng điền họ tên và nội dung đánh giá!");
-      return;
+    if (isSending) return;
+    setError("");
+    setIsSending(true);
+    try {
+      await onSubmitReview(product.id, { rating, content: content.trim() });
+      setContent("");
+      setRating(5);
+      setHoverRating(0);
+      onClose();
+    } catch (err) {
+      setError(err.message || "Không gửi được đánh giá. Vui lòng thử lại.");
+    } finally {
+      setIsSending(false);
     }
-
-    const newRev = {
-      id: "rev_" + Date.now(),
-      author: author.trim(),
-      phone: phone.trim(),
-      rating,
-      date: "Vừa xong",
-      content: content.trim(),
-      verified: verifiedBuyer
-    };
-
-    onSubmitReview(product.id, newRev);
-    setAuthor("");
-    setPhone("");
-    setContent("");
-    setRating(5);
-    setHoverRating(0);
-    onClose();
   };
 
   return (
@@ -2204,33 +2239,11 @@ function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
           </div>
 
           <div>
-            <label className="block font-semibold text-[#141923] mb-1">Họ và tên của bạn *</label>
-            <input
-              type="text"
-              required
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Ví dụ: Hoàng Minh"
-              className="w-full p-2.5 bg-white border border-[#E5E8EC] rounded-xl outline-none focus:border-[#0275A9]"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-[#141923] mb-1">Số điện thoại (để xác thực)</label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Ví dụ: 0912 345 678"
-              className="w-full p-2.5 bg-white border border-[#E5E8EC] rounded-xl outline-none focus:border-[#0275A9]"
-            />
-          </div>
-
-          <div>
             <label className="block font-semibold text-[#141923] mb-1">Cảm nhận chi tiết *</label>
             <textarea
               required
               rows={3}
+              maxLength={1000}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Chia sẻ về camera, pin, độ mượt hay cảm giác cầm nắm..."
@@ -2238,15 +2251,8 @@ function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
             />
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={verifiedBuyer}
-              onChange={(e) => setVerifiedBuyer(e.target.checked)}
-              className="w-4 h-4 text-[#0275A9] rounded"
-            />
-            <span className="text-[#707783]">Tôi xác nhận đã mua và trải nghiệm thực tế tại nét.</span>
-          </label>
+          <p className="text-[#707783]">Đánh giá hiện tên tài khoản của bạn. Chỉ khách đã nhận hàng mới gửi được.</p>
+          {error && <div role="alert" className="text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{error}</div>}
 
           <div className="pt-2 flex justify-end gap-2">
             <button
@@ -2258,9 +2264,10 @@ function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
             </button>
             <button
               type="submit"
+              disabled={isSending}
               className="px-6 py-2.5 bg-[#0275A9] hover:bg-[#02628e] text-white rounded-xl font-bold transition shadow-sm cursor-pointer"
             >
-              Gửi nhận xét
+              {isSending ? "Đang gửi..." : "Gửi nhận xét"}
             </button>
           </div>
         </form>
@@ -2630,7 +2637,6 @@ function CheckoutAddress({ selected, onSelect, onAdd }) {
 function HomePage({
   products = [],
   banners = [],
-  articles = [],
   faqs = [],
   settings = {},
   isLoading = false,
@@ -2675,12 +2681,11 @@ function HomePage({
     img: "src/assets/img/banner-accessories.png",
   };
 
-  const displayArticles = articles && articles.length > 0 ? articles : ARTICLES;
   const displayFaqs = faqs && faqs.length > 0 ? faqs : FAQS;
   const displayUsps = settings.usps && settings.usps.length > 0 ? settings.usps : [
     { title: "Cam kết chính hãng 100% VN/A", icon: "shield-check" },
     { title: "Giao nhanh 2h nội thành", icon: "truck" },
-    { title: "Trả góp 0% linh hoạt", icon: "credit-card" },
+    { title: "Thanh toán COD hoặc quét mã QR", icon: "credit-card" },
     { title: "Bảo hành chính hãng 12 tháng", icon: "shield" }
   ];
 
@@ -2981,39 +2986,7 @@ function HomePage({
         </div>
       </section>
 
-      {/* 8. ARTICLES */}
-      <section className="w-full pb-8 px-4 sm:px-8 lg:px-16 flex flex-col gap-6">
-        <div className="w-full flex justify-between items-end">
-          <div className="space-y-1">
-            <div className="text-[#0275A9] text-[11px] font-semibold uppercase tracking-wider">BÀI VIẾT NỔI BẬT</div>
-            <h2 className="text-[#141923] text-[20px] font-semibold tracking-tight">Chuyện công nghệ, dễ hiểu.</h2>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {displayArticles.map((art) => (
-            <div
-              key={art.id}
-              onClick={() => onShowToast(`Đang mở bài viết: "${art.title}"`, "info")}
-              className="bg-white rounded-xl border border-[#E5E8EC] overflow-hidden flex flex-col hover:shadow-md transition duration-200 cursor-pointer group"
-            >
-              <div className="h-48 overflow-hidden bg-[#F5F6F8]">
-                <img src={art.img} alt={art.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
-              </div>
-              <div className="p-5 flex flex-col gap-2 flex-1">
-                <span className="text-[10px] text-[#0275A9] font-semibold uppercase tracking-wider">{art.category}</span>
-                <h3 className="text-sm font-bold text-[#141923] group-hover:text-[#0275A9] transition line-clamp-2">{art.title}</h3>
-                <p className="text-xs text-[#707783] line-clamp-2">{art.excerpt}</p>
-                <div className="mt-auto pt-2 text-[11px] text-[#707783] flex justify-between">
-                  <span>{art.author}</span>
-                  <span>{art.time}</span>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* 9. FAQ ACCORDION */}
+      {/* 8. FAQ ACCORDION */}
       <section className="w-full px-4 sm:px-8 lg:px-16 py-8 bg-[#F5F6F8] rounded-2xl">
         <h2 className="text-[#141923] text-xl font-bold mb-6 text-center">Câu hỏi thường gặp</h2>
         <div className="max-w-3xl mx-auto space-y-3">
@@ -3045,170 +3018,12 @@ function HomePage({
 
 
 
-// =========================================================================
-// MODAL: TÍNH TOÁN TRẢ GÓP 0% LÃI SUẤT THỰC TẾ
-// =========================================================================
-function InstallmentModal({ isOpen, onClose, product, finalPrice, selectedColor, selectedStorage, onConfirmInstallment }) {
-  if (!isOpen) return null;
-
-  const [prepaidPercent, setPrepaidPercent] = useState(0); // 0%, 20%, 30%, 50%
-  const [termMonths, setTermMonths] = useState(6); // 3, 6, 9, 12 tháng
-
-  const prepaidAmount = Math.round(finalPrice * (prepaidPercent / 100));
-  const loanAmount = finalPrice - prepaidAmount;
-  const monthlyPayment = Math.round(loanAmount / termMonths);
-
-  const handleApply = () => {
-    onConfirmInstallment({
-      term: termMonths,
-      prepaidPercent,
-      prepaidAmount,
-      monthlyPayment,
-    });
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 relative overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200 border border-[#E5E8EC]">
-        {/* Header */}
-        <div className="flex justify-between items-start pb-4 border-b border-[#E5E8EC]">
-          <div>
-            <h3 className="font-extrabold text-[#141923] text-base flex items-center gap-2">
-              <Icon name="credit-card" className="w-5 h-5 text-[#0275A9]" />
-              <span>Dự toán trả góp 0% qua thẻ tín dụng</span>
-            </h3>
-            <p className="text-xs text-[#707783] mt-0.5">
-              Liên kết 25 ngân hàng đối tác · Thủ tục trực tuyến 100%
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="w-7 h-7 rounded-full bg-[#F5F6F8] hover:bg-[#E5E8EC] flex items-center justify-center text-[#707783] hover:text-[#141923] transition cursor-pointer"
-          >
-            <Icon name="x" className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Selected Product Summary */}
-        <div className="py-3 px-4 my-3 bg-[#F8FAFC] rounded-xl border border-[#E5E8EC] flex items-center justify-between text-xs">
-          <div>
-            <div className="font-bold text-[#141923]">{product.name}</div>
-            <div className="text-[11px] text-[#707783]">
-              Màu: {selectedColor} · Bản: {selectedStorage?.label || "Tiêu chuẩn"}
-            </div>
-          </div>
-          <div className="text-right">
-            <span className="text-[10px] text-[#707783] block">Giá thanh toán:</span>
-            <span className="font-extrabold text-[#0275A9] text-sm">{formatVND(finalPrice)}</span>
-          </div>
-        </div>
-
-        {/* Options: Prepaid & Term */}
-        <div className="space-y-3.5 py-1 text-xs">
-          {/* Prepaid Percentage */}
-          <div>
-            <label className="block font-bold text-[#141923] uppercase tracking-wider text-[11px] mb-1.5">
-              1. Chọn số tiền trả trước:
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[0, 20, 30, 50].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setPrepaidPercent(pct)}
-                  className={`py-2 rounded-xl border text-center transition cursor-pointer font-bold ${
-                    prepaidPercent === pct
-                      ? "border-[#0275A9] bg-[#EAF4FA] text-[#0275A9] shadow-2xs"
-                      : "border-[#E5E8EC] bg-white text-[#707783] hover:border-[#CBD5E1]"
-                  }`}
-                >
-                  <div>{pct}%</div>
-                  <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                    {formatVND(Math.round(finalPrice * (pct / 100)))}
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Terms */}
-          <div>
-            <label className="block font-bold text-[#141923] uppercase tracking-wider text-[11px] mb-1.5">
-              2. Chọn kỳ hạn trả góp:
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {[3, 6, 9, 12].map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setTermMonths(m)}
-                  className={`py-2 rounded-xl border text-center transition cursor-pointer font-bold ${
-                    termMonths === m
-                      ? "border-[#0275A9] bg-[#EAF4FA] text-[#0275A9] shadow-2xs"
-                      : "border-[#E5E8EC] bg-white text-[#707783] hover:border-[#CBD5E1]"
-                  }`}
-                >
-                  <div>{m} tháng</div>
-                  <div className="text-[10px] font-normal opacity-80 mt-0.5">
-                    {formatVND(Math.round(loanAmount / m))}/tháng
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Calculation Table */}
-          <div className="border border-[#E5E8EC] rounded-xl overflow-hidden divide-y divide-[#E5E8EC] text-[11px] bg-white mt-2">
-            <div className="p-2.5 flex justify-between bg-[#F8FAFC]">
-              <span className="text-[#707783]">Trả trước ({prepaidPercent}%):</span>
-              <span className="font-bold text-[#141923]">{formatVND(prepaidAmount)}</span>
-            </div>
-            <div className="p-2.5 flex justify-between">
-              <span className="text-[#707783]">Số tiền vay trả góp:</span>
-              <span className="font-bold text-[#141923]">{formatVND(loanAmount)}</span>
-            </div>
-            <div className="p-2.5 flex justify-between bg-emerald-50 text-emerald-900">
-              <span className="font-bold">Góp mỗi tháng ({termMonths} tháng):</span>
-              <span className="font-black text-sm text-[#0275A9]">{formatVND(monthlyPayment)} / tháng</span>
-            </div>
-            <div className="p-2.5 flex justify-between">
-              <span className="text-[#707783]">Lãi suất & Phí chuyển đổi:</span>
-              <span className="font-bold text-emerald-600">0% (Miễn phí hoàn toàn)</span>
-            </div>
-            <div className="p-2.5 flex justify-between bg-[#F8FAFC]">
-              <span className="text-[#707783]">Tổng số tiền sau trả góp:</span>
-              <span className="font-extrabold text-[#141923]">{formatVND(finalPrice)} (Không chênh lệch)</span>
-            </div>
-          </div>
-        </div>
-
-        {/* CTA */}
-        <div className="pt-4 mt-3 border-t border-[#E5E8EC] flex gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex-1 py-3 border border-[#CBD5E1] hover:bg-[#F5F6F8] text-[#141923] font-bold text-xs rounded-xl transition cursor-pointer"
-          >
-            Đóng
-          </button>
-          <button
-            type="button"
-            onClick={handleApply}
-            className="flex-2 py-3 bg-[#0275A9] hover:bg-[#02628e] text-white font-bold text-xs rounded-xl transition shadow-md active:scale-98 cursor-pointer text-center"
-          >
-            Đăng ký mua trả góp ngay
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+const FEEDBACK_REFRESH_MS = 30_000;
 
 // =========================================================================
 // MAIN PRODUCT DETAIL PAGE
 // =========================================================================
-function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onNavigate, onShowToast, customReviews = [], onAddReview, storeSettings }) {
+function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
   const product = useMemo(() => {
     return products.find((p) => p.id === productId || p.slug === productId) || products[0] || {};
   }, [products, productId]);
@@ -3256,7 +3071,6 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
 
   const [quantity, setQuantity] = useState(1);
   const [isReviewModalOpen, setIsReviewModalOpen] = useState(false);
-  const [isInstallmentModalOpen, setIsInstallmentModalOpen] = useState(false);
 
   // Real Reviews & Comments from SQLite
   const [sqlReviews, setSqlReviews] = useState(null);
@@ -3297,13 +3111,13 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
         .then((data) => { if (Array.isArray(data)) setSqlReviews(data); })
         .catch((err) => console.warn("[PDP] Reviews fetch error:", err));
 
-      fetch(`${API_CONFIG.BASE_URL}/comments?productId=${encodeURIComponent(product.id)}&status=approved`)
+      fetch(`${API_CONFIG.BASE_URL}/comments?productId=${encodeURIComponent(product.id)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => { if (Array.isArray(data)) setComments(data); })
         .catch((err) => console.warn("[PDP] Comments fetch error:", err));
     };
     syncProductFeedback();
-    const timer = setInterval(syncProductFeedback, 3000);
+    const timer = setInterval(syncProductFeedback, FEEDBACK_REFRESH_MS);
     window.addEventListener("focus", syncProductFeedback);
     return () => {
       clearInterval(timer);
@@ -3336,7 +3150,7 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
         setCommentPhone("");
         if (onShowToast) onShowToast("Gửi câu hỏi thành công! nét. sẽ sớm phản hồi.", "success");
       } else {
-        if (onShowToast) onShowToast(data.error || "Gửi thất bại", "error");
+        if (onShowToast) onShowToast(data.message || "Gửi thất bại", "error");
       }
     } catch (err) {
       if (onShowToast) onShowToast("Không thể kết nối đến máy chủ", "error");
@@ -3396,12 +3210,12 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
   };
 
   // Review & Rating calculations (100% Real from SQLite Data, no fake numbers)
-  const allReviews = useMemo(() => {
-    const baseReviews = sqlReviews !== null ? sqlReviews : (product.reviews || []);
-    const seen = new Set(baseReviews.map((r) => r.id));
-    const extras = (customReviews || []).filter((r) => !seen.has(r.id));
-    return [...extras, ...baseReviews];
-  }, [customReviews, product.reviews, sqlReviews]);
+  const allReviews = sqlReviews ?? product.reviews ?? [];
+
+  const handleSubmitReview = async (id, review) => {
+    const created = await onAddReview(id, review);
+    setSqlReviews((prev) => [created, ...(prev ?? product.reviews ?? []).filter((r) => r.id !== created.id)]);
+  };
 
   const reviewCount = allReviews.length;
   const avgRating = useMemo(() => {
@@ -3438,41 +3252,9 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
     onAddToCart(product, { ...selectedOptions, quantity });
   };
 
-  const handleConfirmInstallment = (installmentInfo) => {
-    if (isOutOfStock) return;
-    onAddToCart(product, {
-      ...selectedOptions,
-      quantity: 1,
-      installment: installmentInfo,
-    });
-    onNavigate("#/checkout");
-  };
-
   return (
+    <>
     <div className="w-full px-4 sm:px-8 lg:px-16 py-8 animate-in zoom-in-95 duration-200">
-      
-      {/* Installment Modal */}
-      <InstallmentModal
-        isOpen={isInstallmentModalOpen}
-        onClose={() => setIsInstallmentModalOpen(false)}
-        product={product}
-        finalPrice={finalPrice}
-        selectedColor={selectedColor}
-        selectedStorage={selectedStorage}
-        onConfirmInstallment={handleConfirmInstallment}
-      />
-
-      {/* Review Submission Modal */}
-      <ReviewFormModal
-        isOpen={isReviewModalOpen}
-        onClose={() => setIsReviewModalOpen(false)}
-        product={product}
-        onSubmitReview={(prodId, rev) => {
-          setSqlReviews((prev) => [rev, ...(prev || [])]);
-          if (onAddReview) onAddReview(prodId, rev);
-        }}
-      />
-
       {/* Breadcrumb Navigation */}
       <nav className="text-xs text-[#707783] flex items-center gap-2 mb-6">
         <button onClick={() => onNavigate("#/")} className="hover:text-[#0275A9] cursor-pointer">Trang chủ</button>
@@ -3690,27 +3472,6 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
                 <span>Thêm vào giỏ</span>
               </button>
             </div>
-
-            {/* Functional Installment Button opening Calculator Modal */}
-            {product.isInstallment === 1 && (
-              <button
-                type="button"
-                disabled={isOutOfStock}
-                onClick={() => !isOutOfStock && setIsInstallmentModalOpen(true)}
-                className={`w-full py-2.5 border text-xs font-bold rounded-xl transition flex items-center justify-center gap-2 shadow-2xs ${
-                  isOutOfStock
-                    ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                    : "bg-[#F5F6F8] hover:bg-[#EAF4FA] text-[#0275A9] border-[#CBD5E1] hover:border-[#0275A9] cursor-pointer"
-                }`}
-              >
-                <Icon name="credit-card" className="w-4 h-4 text-[#0275A9]" />
-                <span>
-                  {isOutOfStock
-                    ? "Tạm hết hàng - Không hỗ trợ trả góp lúc này"
-                    : `Trả góp 0% qua thẻ tín dụng (Chỉ từ ${formatVND(Math.round(finalPrice / 12))}/tháng) · Xem bảng tính →`}
-                </span>
-              </button>
-            )}
           </div>
         </div>
       </div>
@@ -3759,7 +3520,7 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
           </div>
 
           <button
-            onClick={() => setIsReviewModalOpen(true)}
+            onClick={() => (currentUser ? setIsReviewModalOpen(true) : onRequireLogin())}
             className="px-5 py-2.5 bg-[#0275A9] hover:bg-[#02628e] text-white text-xs font-bold rounded-xl transition shadow-2xs flex items-center justify-center gap-2 cursor-pointer self-start sm:self-auto"
           >
             <span>Viết đánh giá của bạn</span>
@@ -3777,12 +3538,12 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
               <span>{reviewCount > 0 ? avgRating : "0.0"} <span className="text-base text-[#707783] font-normal">/ 5.0</span></span>
             </div>
             <div className="text-xs text-[#707783] mt-1">
-              {reviewCount > 0 ? `Dựa trên ${reviewCount} đánh giá thực tế từ SQLite` : "Chưa có đánh giá nào từ khách hàng"}
+              {reviewCount > 0 ? `Dựa trên ${reviewCount} đánh giá của khách hàng` : "Chưa có đánh giá nào từ khách hàng"}
             </div>
           </div>
           
           <div className="flex-1 text-xs text-[#707783] text-center sm:text-left leading-relaxed">
-            100% đánh giá là từ người dùng thật đã trải nghiệm sản phẩm. nét. cam kết đồng bộ trực tiếp với hệ cơ sở dữ liệu và không dùng số liệu ảo.
+            Chỉ khách đã mua và nhận hàng tại nét. mới gửi được đánh giá. Mỗi khách đánh giá mỗi sản phẩm một lần.
           </div>
         </div>
 
@@ -3798,10 +3559,12 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-xs text-[#141923]">{rev.author}</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <Icon name="check-circle" className="w-3 h-3 text-emerald-600" />
-                      <span>Đã mua hàng tại nét.</span>
-                    </span>
+                    {rev.verified && (
+                      <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <Icon name="check-circle" className="w-3 h-3 text-emerald-600" />
+                        <span>Đã mua hàng tại nét.</span>
+                      </span>
+                    )}
                   </div>
                   <span className="text-[11px] text-[#707783]">{rev.date}</span>
                 </div>
@@ -3863,12 +3626,13 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
               type="text"
               value={commentPhone}
               onChange={(e) => setCommentPhone(e.target.value)}
-              placeholder="Số điện thoại (để nhận tin nhắn khi có phản hồi)"
+              placeholder="Số điện thoại (chỉ cửa hàng thấy)"
               className="px-3.5 py-2 text-xs border border-[#CBD5E1] rounded-xl focus:border-[#0275A9] focus:outline-none bg-white"
             />
           </div>
           <textarea
             rows="3"
+            maxLength={1000}
             required
             value={commentContent}
             onChange={(e) => setCommentContent(e.target.value)}
@@ -3903,7 +3667,7 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
                     </div>
                     <div>
                       <span className="font-bold text-xs text-[#141923]">{cm.author}</span>
-                      <span className="text-[10px] text-[#707783] ml-2">• {cm.createdAt || "Vừa xong"}</span>
+                      <span className="text-[10px] text-[#707783] ml-2">• {formatDateTime(cm.createdAt)}</span>
                     </div>
                   </div>
                 </div>
@@ -3927,6 +3691,14 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
       </div>
 
     </div>
+    {/* Đặt ngoài khối có hiệu ứng zoom để cửa sổ không bị header che */}
+    <ReviewFormModal
+      isOpen={isReviewModalOpen}
+      onClose={() => setIsReviewModalOpen(false)}
+      product={product}
+      onSubmitReview={handleSubmitReview}
+    />
+    </>
   );
 }
 
@@ -4370,22 +4142,26 @@ function OrderSuccessPage({ orderId, orders, onNavigate }) {
 // =========================================================================
 
 
-function CategoryPage({ products = [], categorySlug, onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast }) {
+function CategoryPage({ products = [], categorySlug, searchQuery = "", filter = "", onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast }) {
   const [selectedBrand, setSelectedBrand] = useState("all");
   const [selectedPriceRange, setSelectedPriceRange] = useState("all");
   const [sortBy, setSortBy] = useState("default");
 
   const categoryName = useMemo(() => {
+    if (searchQuery) return `Kết quả tìm kiếm cho "${searchQuery}"`;
+    if (filter === "discount") return "Góc giá tốt";
     if (categorySlug === "all") return "Tất cả thiết bị công nghệ";
     const found = CATEGORIES.find((c) => c.slug === categorySlug);
     return found ? found.name : "Danh mục sản phẩm";
-  }, [categorySlug]);
+  }, [categorySlug, searchQuery, filter]);
 
   const filteredProducts = useMemo(() => {
     let list = products;
     if (categorySlug && categorySlug !== "all") {
       list = list.filter((p) => p.category === categorySlug);
     }
+    if (searchQuery) list = list.filter((p) => matchesSearch(p, searchQuery));
+    if (filter === "discount") list = list.filter((p) => p.hasDiscount);
     if (selectedBrand !== "all") {
       list = list.filter((p) => p.brand === selectedBrand);
     }
@@ -4406,7 +4182,7 @@ function CategoryPage({ products = [], categorySlug, onAddToCart, onToggleWishli
     }
 
     return list;
-  }, [products, categorySlug, selectedBrand, selectedPriceRange, sortBy]);
+  }, [products, categorySlug, searchQuery, filter, selectedBrand, selectedPriceRange, sortBy]);
 
   return (
     <div className="w-full px-4 sm:px-8 lg:px-16 py-8 animate-in zoom-in-95 duration-200 space-y-6">
@@ -4512,7 +4288,7 @@ function CategoryPage({ products = [], categorySlug, onAddToCart, onToggleWishli
                 <Icon name="search" className="w-7 h-7" strokeWidth={1.75} />
               </div>
               <h3 className="text-sm font-bold text-[#141923] mb-1">Không tìm thấy sản phẩm phù hợp</h3>
-              <p className="text-xs">Hãy thử đổi thương hiệu hoặc nới lỏng khoảng giá.</p>
+              <p className="text-xs">Hãy thử từ khóa khác, đổi thương hiệu hoặc nới lỏng khoảng giá.</p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -4836,6 +4612,90 @@ function AccountPage({ user, onUserUpdated, onNavigate, onShowToast }) {
 }
 
 
+
+function StoreList({ showrooms }) {
+  if (showrooms.length === 0) return <p className="text-sm text-[#707783]">Danh sách cửa hàng đang được cập nhật.</p>;
+  return (
+    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {showrooms.map((store) => (
+        <li key={store.name} className="p-5 border border-[#E5E8EC] rounded-2xl text-sm space-y-1">
+          <div className="font-bold text-[#141923]">{store.name}</div>
+          <div className="text-[#707783]">{store.address}</div>
+          <a href={`tel:${String(store.phone || "").replace(/\s/g, "")}`} className="text-[#0275A9] font-semibold">{store.phone}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PolicyPage({ slug, storeSettings = {}, onNavigate }) {
+  const policy = Object.hasOwn(POLICIES, slug) ? POLICIES[slug] : null;
+  const isStores = slug === STORES_SLUG;
+  const title = isStores ? "Hệ thống cửa hàng" : policy?.title || "Không tìm thấy trang";
+
+  return (
+    <div className="w-full max-w-3xl mx-auto px-4 py-8 space-y-6">
+      <nav className="text-xs text-[#707783] flex items-center gap-2">
+        <button type="button" onClick={() => onNavigate("#/")} className="hover:text-[#0275A9] cursor-pointer">Trang chủ</button>
+        <span>/</span>
+        <span className="text-[#141923] font-semibold">{title}</span>
+      </nav>
+      <h1 className="text-2xl font-extrabold text-[#141923]">{title}</h1>
+      {isStores && <StoreList showrooms={Array.isArray(storeSettings.showrooms) ? storeSettings.showrooms : []} />}
+      {policy?.sections.map((section) => (
+        <section key={section.heading} className="space-y-1.5">
+          <h2 className="font-bold text-sm text-[#141923]">{section.heading}</h2>
+          <p className="text-sm text-[#707783] leading-relaxed">{section.text}</p>
+        </section>
+      ))}
+      {!isStores && !policy && <p className="text-sm text-[#707783]">Đường dẫn không đúng hoặc trang đã bị gỡ.</p>}
+    </div>
+  );
+}
+
+
+
+/** Sản phẩm đã ngừng bán tự ẩn khỏi danh sách vì products chỉ gồm hàng đang bán */
+function WishlistPage({ products, wishlist, onAddToCart, onToggleWishlist, onQuickView, onNavigate }) {
+  const saved = products.filter((p) => wishlist.includes(p.id));
+
+  return (
+    <div className="w-full px-4 sm:px-8 lg:px-16 py-8 space-y-6">
+      <div>
+        <h1 className="text-2xl font-extrabold text-[#141923]">Sản phẩm yêu thích</h1>
+        <p className="text-xs text-[#707783] mt-0.5">{saved.length} sản phẩm, lưu trên trình duyệt này</p>
+      </div>
+      {saved.length === 0 ? (
+        <div className="p-12 text-center text-[#707783] bg-[#F8FAFC] rounded-2xl border border-[#E5E8EC]">
+          <p className="text-sm mb-5">Bạn chưa lưu sản phẩm nào. Bấm hình trái tim trên sản phẩm để lưu lại.</p>
+          <button
+            type="button"
+            onClick={() => onNavigate("#/category/all")}
+            className="px-6 py-2.5 bg-[#0275A9] text-white text-xs font-semibold rounded-full hover:bg-[#02628e] transition cursor-pointer"
+          >
+            Xem sản phẩm
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          {saved.map((p) => (
+            <ProductCard
+              key={p.id}
+              product={p}
+              isWishlisted
+              onAddToCart={() => onAddToCart(p)}
+              onToggleWishlist={() => onToggleWishlist(p.id, p.name)}
+              onQuickView={() => onQuickView(p)}
+              onSelect={() => onNavigate(`#/product/${p.id}`)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 // =========================================================================
 // 6. MAIN APP CONTAINER
 // =========================================================================
@@ -4845,6 +4705,9 @@ function AccountPage({ user, onUserUpdated, onNavigate, onShowToast }) {
 // Components
 
 // Pages
+
+const PRODUCT_REFRESH_MS = 60_000;
+const ORDER_REFRESH_MS = 10_000;
 
 // Các trang cần tài khoản: chưa đăng nhập thì hiện lời nhắc này thay cho nội dung trang
 const LOGIN_PROMPTS = {
@@ -4875,7 +4738,6 @@ function App() {
   // 2. BACKEND & PERSISTENT GLOBAL STATE
   const [products, setProducts] = useState(() => INITIAL_PRODUCTS);
   const [banners, setBanners] = useState([]);
-  const [articles, setArticles] = useState(() => ARTICLES);
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
@@ -4886,7 +4748,6 @@ function App() {
   const [currentUser, setCurrentUser] = useState(() => (authService.hasSession() ? getStorage("net_user", null) : null));
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherCode, setSelectedVoucherCode] = useState("");
-  const [productReviews, setProductReviews] = useState(() => getStorage("net_custom_reviews", {}));
 
   // Nạp dữ liệu thực tế từ SQLite Backend (nếu server đang chạy)
   useEffect(() => {
@@ -4903,11 +4764,6 @@ function App() {
       .then((data) => { if (Array.isArray(data)) setBanners(data); })
       .catch((err) => console.error('[App] Lỗi tải banners:', err));
 
-    fetch(`${API_BASE_URL}/articles`)
-      .then((res) => res.json())
-      .then((data) => { if (Array.isArray(data)) setArticles(data); })
-      .catch((err) => console.error('[App] Lỗi tải articles:', err));
-
     fetch(`${API_BASE_URL}/faqs`)
       .then((res) => res.json())
       .then((data) => { if (Array.isArray(data)) setFaqs(data); })
@@ -4919,40 +4775,38 @@ function App() {
       .catch((err) => console.error('[App] Lỗi tải settings:', err));
   }, []);
 
-  // Tự động đồng bộ sản phẩm mới nhất từ SQLite (Realtime Polling 3s & Window Focus)
+  // Cập nhật giá, tồn kho định kỳ và mỗi khi khách quay lại tab
   useEffect(() => {
-    const refreshData = () => {
+    const refreshProducts = () => {
       productService.getAll()
-        .then((data) => {
-          if (data && data.length > 0) {
-            setProducts(data);
-            // Xóa cache review cục bộ cũ để đồng bộ tuyệt đối với SQLite (tránh sót đánh giá đã xóa)
-            setProductReviews((prev) => (Object.keys(prev).length > 0 ? {} : prev));
-            if (Object.keys(getStorage("net_custom_reviews", {})).length > 0) {
-              setStorage("net_custom_reviews", {});
-            }
-          }
-        })
+        .then((data) => { if (data?.length > 0) setProducts(data); })
         .catch((err) => console.warn('[App] Auto-refresh products error:', err));
-
-      // Chỉ tải đơn của chính khách đang đăng nhập (server không trả toàn bộ đơn cho khách)
-      if (currentUser?.phone) {
-        orderService.getOrders(currentUser.phone)
-          .then((data) => {
-            if (Array.isArray(data)) setOrders(data);
-          })
-          .catch((err) => console.warn('[App] Auto-refresh orders error:', err));
-      } else {
-        setOrders([]);
-      }
     };
-
-    refreshData();
-    const timer = setInterval(refreshData, 3000);
-    window.addEventListener('focus', refreshData);
+    const timer = setInterval(refreshProducts, PRODUCT_REFRESH_MS);
+    window.addEventListener('focus', refreshProducts);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('focus', refreshData);
+      window.removeEventListener('focus', refreshProducts);
+    };
+  }, []);
+
+  // Chỉ tải đơn của chính khách đang đăng nhập (server không trả toàn bộ đơn cho khách)
+  useEffect(() => {
+    if (!currentUser?.phone) {
+      setOrders([]);
+      return undefined;
+    }
+    const refreshOrders = () => {
+      orderService.getOrders(currentUser.phone)
+        .then((data) => { if (Array.isArray(data)) setOrders(data); })
+        .catch((err) => console.warn('[App] Auto-refresh orders error:', err));
+    };
+    refreshOrders();
+    const timer = setInterval(refreshOrders, ORDER_REFRESH_MS);
+    window.addEventListener('focus', refreshOrders);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshOrders);
     };
   }, [currentUser?.phone]);
 
@@ -4994,23 +4848,14 @@ function App() {
     showToast("Đã thêm các sản phẩm vào giỏ hàng!", "success");
   };
 
+  // Lỗi (chưa mua hàng, đã đánh giá rồi...) được ném lên để form hiển thị
   const handleAddReview = async (productId, newReview) => {
-    try {
-      await reviewService.addReview(productId, newReview);
-      const updated = await productService.getById(productId);
-      if (updated) {
-        setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
-      }
-      showToast("Cảm ơn bạn! Đánh giá đã được xuất bản trên nét.", "success");
-    } catch (err) {
-      console.warn('[App] Lưu review lên SQLite thất bại, chuyển lưu cục bộ:', err);
-      setProductReviews((prev) => {
-        const updated = { ...prev, [productId]: [newReview, ...(prev[productId] || [])] };
-        setStorage("net_custom_reviews", updated);
-        return updated;
-      });
-      showToast("Cảm ơn bạn! Đánh giá đã được lưu tạm cục bộ.", "info");
-    }
+    const { review, rating, reviewCount } = await reviewService.addReview(productId, newReview);
+    setProducts((prev) => prev.map((p) => (
+      p.id === productId ? { ...p, rating, reviewCount, reviews: [review, ...(p.reviews || [])] } : p
+    )));
+    showToast("Cảm ơn bạn đã đánh giá sản phẩm!", "success");
+    return review;
   };
 
   useEffect(() => setStorage("net_cart", savedCart), [savedCart]);
@@ -5129,13 +4974,7 @@ function App() {
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase().trim();
-    return activeProducts.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        (p.specsShort && p.specsShort.toLowerCase().includes(q))
-    ).slice(0, 5);
+    return activeProducts.filter((p) => matchesSearch(p, searchQuery)).slice(0, 5);
   }, [activeProducts, searchQuery]);
 
   const handleSearchSubmit = (e) => {
@@ -5164,9 +5003,9 @@ function App() {
         currentUser={currentUser}
         setIsCartOpen={setIsCartOpen}
         setIsAuthOpen={setIsAuthOpen}
+        isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         searchInputRef={searchInputRef}
-        showToast={showToast}
       />
 
       {/* DYNAMIC ROUTED CONTENT AREA */}
@@ -5175,7 +5014,6 @@ function App() {
           <HomePage
             products={activeProducts}
             banners={banners}
-            articles={articles}
             faqs={faqs}
             settings={storeSettings}
             isLoading={isLoadingProducts}
@@ -5190,12 +5028,7 @@ function App() {
           />
         )}
 
-        {currentRoute.page === "pdp" && (() => {
-          const pdpProduct = products.find(
-            (p) => p.id === currentRoute.productId || p.slug === currentRoute.productId
-          );
-          const pdpKey = pdpProduct?.id || currentRoute.productId;
-          return (
+        {currentRoute.page === "pdp" && (
           <ProductDetailPage
             products={products}
             productId={currentRoute.productId}
@@ -5204,17 +5037,34 @@ function App() {
             wishlist={wishlist}
             onNavigate={navigate}
             onShowToast={showToast}
-            customReviews={productReviews[pdpKey] || []}
+            currentUser={currentUser}
+            onRequireLogin={() => setIsAuthOpen(true)}
             onAddReview={handleAddReview}
             storeSettings={storeSettings}
           />
-          );
-        })()}
+        )}
+
+        {currentRoute.page === "wishlist" && (
+          <WishlistPage
+            products={activeProducts}
+            wishlist={wishlist}
+            onAddToCart={addToCart}
+            onToggleWishlist={toggleWishlist}
+            onQuickView={setQuickViewProduct}
+            onNavigate={navigate}
+          />
+        )}
+
+        {currentRoute.page === "policy" && (
+          <PolicyPage slug={currentRoute.policySlug} storeSettings={storeSettings} onNavigate={navigate} />
+        )}
 
         {currentRoute.page === "category" && (
           <CategoryPage
             products={activeProducts}
             categorySlug={currentRoute.categorySlug}
+            searchQuery={currentRoute.searchQuery}
+            filter={currentRoute.filter}
             onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
             wishlist={wishlist}
@@ -5273,7 +5123,7 @@ function App() {
       </main>
 
       {/* FOOTER */}
-      <Footer navigate={navigate} showToast={showToast} storeSettings={storeSettings} />
+      <Footer storeSettings={storeSettings} />
 
       {/* CART DRAWER */}
       <CartDrawer

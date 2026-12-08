@@ -2,6 +2,24 @@ import React from 'react';
 import Icon from './Icon.jsx';
 import { formatVND } from '../utils/formatters.js';
 
+const NAV_CATEGORIES = [
+  { name: "Điện thoại", link: "#/category/phones" },
+  { name: "Laptop", link: "#/category/laptops" },
+  { name: "Máy tính bảng", link: "#/category/tablets" },
+  { name: "Âm thanh", link: "#/category/audio" },
+  { name: "Đồng hồ", link: "#/category/watches" },
+  { name: "Phụ kiện", link: "#/category/accessories" },
+];
+
+// Menu điện thoại gồm cả các mục mà thanh trên cùng ẩn đi ở màn hình nhỏ
+const MOBILE_LINKS = [
+  { name: "Tất cả sản phẩm", link: "#/category/all" },
+  ...NAV_CATEGORIES,
+  { name: "Góc giá tốt", link: "#/category/all?filter=discount" },
+  { name: "Sản phẩm yêu thích", link: "#/wishlist" },
+  { name: "Đơn hàng của tôi", link: "#/orders" },
+];
+
 export function Header({
   currentRoute,
   navigate,
@@ -16,9 +34,9 @@ export function Header({
   currentUser,
   setIsCartOpen,
   setIsAuthOpen,
+  isMobileMenuOpen,
   setIsMobileMenuOpen,
   searchInputRef,
-  showToast,
   storeSettings = {}
 }) {
   const hotline = storeSettings?.hotline || "1900 6868";
@@ -37,12 +55,10 @@ export function Header({
             </a>
             <span className="opacity-60">·</span>
             <a
-              href="#/category/all"
-              onClick={() => showToast && showToast("Hệ thống 4 cửa hàng tại Hà Nội & TP.HCM", "info")}
+              href="#/policy/cua-hang"
               className="hover:text-[#9FCBE2] transition flex items-center gap-1"
             >
               <span>Hệ thống cửa hàng</span>
-              <span>↗</span>
             </a>
           </div>
         </div>
@@ -132,13 +148,7 @@ export function Header({
           <div className="flex items-center gap-4 sm:gap-6 shrink-0">
             {/* Wishlist Button */}
             <button
-              onClick={() => {
-                if (!wishlist || wishlist.length === 0) {
-                  showToast && showToast("Bạn chưa lưu sản phẩm yêu thích nào!", "info");
-                } else {
-                  showToast && showToast(`Bạn đang lưu ${wishlist.length} sản phẩm yêu thích!`, "info");
-                }
-              }}
+              onClick={() => navigate("#/wishlist")}
               className="hidden md:flex items-center gap-2 text-[#141923] hover:text-[#0275A9] transition relative"
               title="Danh sách yêu thích"
             >
@@ -162,6 +172,7 @@ export function Header({
             {/* Account Button */}
             <button
               onClick={() => setIsAuthOpen && setIsAuthOpen(true)}
+              aria-label={currentUser ? `Tài khoản ${currentUser.name}` : "Tài khoản"}
               className="flex items-center gap-[9px] text-[#141923] hover:text-[#0275A9] transition cursor-pointer"
             >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
@@ -178,6 +189,7 @@ export function Header({
             {/* Cart Button */}
             <button
               onClick={() => setIsCartOpen && setIsCartOpen(true)}
+              aria-label={`Giỏ hàng (${totalCartCount})`}
               className="flex items-center gap-[9px] text-[#141923] hover:text-[#0275A9] transition relative cursor-pointer"
             >
               <div className="relative">
@@ -193,16 +205,17 @@ export function Header({
                   </span>
                 )}
               </div>
-              <div className="text-[12px] font-normal">
+              <div className="hidden sm:block text-[12px] font-normal">
                 Giỏ hàng (<span>{totalCartCount}</span>)
               </div>
             </button>
 
             {/* Mobile Hamburger Button */}
             <button
-              onClick={() => setIsMobileMenuOpen && setIsMobileMenuOpen(true)}
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               className="lg:hidden p-2 text-[#141923] hover:text-[#0275A9]"
-              aria-label="Mở menu"
+              aria-label={isMobileMenuOpen ? "Đóng menu" : "Mở menu"}
+              aria-expanded={isMobileMenuOpen}
             >
               <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <line x1="4" x2="20" y1="12" y2="12" />
@@ -213,6 +226,21 @@ export function Header({
           </div>
         </div>
       </div>
+
+      {isMobileMenuOpen && (
+        <nav aria-label="Menu" className="lg:hidden w-full max-h-[70vh] overflow-y-auto border-t border-[#E5E8EC] bg-white px-4 py-2">
+          {MOBILE_LINKS.map((item) => (
+            <a
+              key={item.link}
+              href={item.link}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="block py-3 text-sm font-medium text-[#141923] border-b border-[#F1F3F5] last:border-0"
+            >
+              {item.name}
+            </a>
+          ))}
+        </nav>
+      )}
 
       {/* 3. Category Navigation Bar */}
       <nav className="DanhMCIUHNg w-full h-[48px] border-t border-[#E5E8EC] hidden lg:flex items-center">
@@ -226,14 +254,7 @@ export function Header({
           </div>
 
           <div className="flex items-center gap-8 shrink-0">
-            {[
-              { name: "Điện thoại", link: "#/category/phones" },
-              { name: "Laptop", link: "#/category/laptops" },
-              { name: "Máy tính bảng", link: "#/category/tablets" },
-              { name: "Âm thanh", link: "#/category/audio" },
-              { name: "Đồng hồ", link: "#/category/watches" },
-              { name: "Phụ kiện", link: "#/category/accessories" },
-            ].map((cat) => (
+            {NAV_CATEGORIES.map((cat) => (
               <a
                 key={cat.name}
                 href={cat.link}

@@ -103,7 +103,7 @@ export const TABLETS = [
     look: { camera: 'dual' },
     name: 'Galaxy Tab S10 Ultra',
     fullName: 'Samsung Galaxy Tab S10 Ultra Wi-Fi Chính Hãng',
-    badge: 'TRẢ GÓP 0%',
+    badge: '',
     gift: 'Tặng bao da bàn phím trị giá 2.990.000₫',
     specsShort: 'Màn 14.6 inch AMOLED · Kèm bút S Pen · Kháng nước IP68',
     price: 27_990_000,

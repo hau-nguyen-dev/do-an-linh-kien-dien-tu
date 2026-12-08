@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 // Data & Utils & Services
 import { parseRoute } from './utils/router.js';
 import { getStorage, setStorage } from './utils/storage.js';
+import { matchesSearch } from './utils/search.js';
 import { buildCartItem, mergeCartItems, repriceCart } from './utils/cart.js';
 import { API_CONFIG } from './services/api.js';
 import { productService } from './services/productService.js';
@@ -11,7 +12,7 @@ import { orderService } from './services/orderService.js';
 import { API_BASE_URL } from './services/api.js';
 import { authService } from './services/authService.js';
 import { INITIAL_PRODUCTS } from './data/products.js';
-import { ARTICLES, FAQS } from './data/articles.js';
+import { FAQS } from './data/faqs.js';
 
 // Components
 import Header from './components/Header.jsx';
@@ -29,8 +30,13 @@ import ProductDetailPage from './pages/ProductDetailPage.jsx';
 import CategoryPage from './pages/CategoryPage.jsx';
 import CheckoutPage from './pages/CheckoutPage.jsx';
 import AccountPage from './pages/AccountPage.jsx';
+import PolicyPage from './pages/PolicyPage.jsx';
+import WishlistPage from './pages/WishlistPage.jsx';
 import OrderSuccessPage from './pages/OrderSuccessPage.jsx';
 import OrdersHistoryPage from './pages/OrdersHistoryPage.jsx';
+
+const PRODUCT_REFRESH_MS = 60_000;
+const ORDER_REFRESH_MS = 10_000;
 
 // Các trang cần tài khoản: chưa đăng nhập thì hiện lời nhắc này thay cho nội dung trang
 const LOGIN_PROMPTS = {
@@ -61,7 +67,6 @@ export function App() {
   // 2. BACKEND & PERSISTENT GLOBAL STATE
   const [products, setProducts] = useState(() => INITIAL_PRODUCTS);
   const [banners, setBanners] = useState([]);
-  const [articles, setArticles] = useState(() => ARTICLES);
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
@@ -72,7 +77,6 @@ export function App() {
   const [currentUser, setCurrentUser] = useState(() => (authService.hasSession() ? getStorage("net_user", null) : null));
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [selectedVoucherCode, setSelectedVoucherCode] = useState("");
-  const [productReviews, setProductReviews] = useState(() => getStorage("net_custom_reviews", {}));
 
   // Nạp dữ liệu thực tế từ SQLite Backend (nếu server đang chạy)
   useEffect(() => {
@@ -89,11 +93,6 @@ export function App() {
       .then((data) => { if (Array.isArray(data)) setBanners(data); })
       .catch((err) => console.error('[App] Lỗi tải banners:', err));
 
-    fetch(`${API_BASE_URL}/articles`)
-      .then((res) => res.json())
-      .then((data) => { if (Array.isArray(data)) setArticles(data); })
-      .catch((err) => console.error('[App] Lỗi tải articles:', err));
-
     fetch(`${API_BASE_URL}/faqs`)
       .then((res) => res.json())
       .then((data) => { if (Array.isArray(data)) setFaqs(data); })
@@ -105,40 +104,38 @@ export function App() {
       .catch((err) => console.error('[App] Lỗi tải settings:', err));
   }, []);
 
-  // Tự động đồng bộ sản phẩm mới nhất từ SQLite (Realtime Polling 3s & Window Focus)
+  // Cập nhật giá, tồn kho định kỳ và mỗi khi khách quay lại tab
   useEffect(() => {
-    const refreshData = () => {
+    const refreshProducts = () => {
       productService.getAll()
-        .then((data) => {
-          if (data && data.length > 0) {
-            setProducts(data);
-            // Xóa cache review cục bộ cũ để đồng bộ tuyệt đối với SQLite (tránh sót đánh giá đã xóa)
-            setProductReviews((prev) => (Object.keys(prev).length > 0 ? {} : prev));
-            if (Object.keys(getStorage("net_custom_reviews", {})).length > 0) {
-              setStorage("net_custom_reviews", {});
-            }
-          }
-        })
+        .then((data) => { if (data?.length > 0) setProducts(data); })
         .catch((err) => console.warn('[App] Auto-refresh products error:', err));
-
-      // Chỉ tải đơn của chính khách đang đăng nhập (server không trả toàn bộ đơn cho khách)
-      if (currentUser?.phone) {
-        orderService.getOrders(currentUser.phone)
-          .then((data) => {
-            if (Array.isArray(data)) setOrders(data);
-          })
-          .catch((err) => console.warn('[App] Auto-refresh orders error:', err));
-      } else {
-        setOrders([]);
-      }
     };
-
-    refreshData();
-    const timer = setInterval(refreshData, 3000);
-    window.addEventListener('focus', refreshData);
+    const timer = setInterval(refreshProducts, PRODUCT_REFRESH_MS);
+    window.addEventListener('focus', refreshProducts);
     return () => {
       clearInterval(timer);
-      window.removeEventListener('focus', refreshData);
+      window.removeEventListener('focus', refreshProducts);
+    };
+  }, []);
+
+  // Chỉ tải đơn của chính khách đang đăng nhập (server không trả toàn bộ đơn cho khách)
+  useEffect(() => {
+    if (!currentUser?.phone) {
+      setOrders([]);
+      return undefined;
+    }
+    const refreshOrders = () => {
+      orderService.getOrders(currentUser.phone)
+        .then((data) => { if (Array.isArray(data)) setOrders(data); })
+        .catch((err) => console.warn('[App] Auto-refresh orders error:', err));
+    };
+    refreshOrders();
+    const timer = setInterval(refreshOrders, ORDER_REFRESH_MS);
+    window.addEventListener('focus', refreshOrders);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refreshOrders);
     };
   }, [currentUser?.phone]);
 
@@ -180,23 +177,14 @@ export function App() {
     showToast("Đã thêm các sản phẩm vào giỏ hàng!", "success");
   };
 
+  // Lỗi (chưa mua hàng, đã đánh giá rồi...) được ném lên để form hiển thị
   const handleAddReview = async (productId, newReview) => {
-    try {
-      await reviewService.addReview(productId, newReview);
-      const updated = await productService.getById(productId);
-      if (updated) {
-        setProducts((prev) => prev.map((p) => (p.id === productId ? updated : p)));
-      }
-      showToast("Cảm ơn bạn! Đánh giá đã được xuất bản trên nét.", "success");
-    } catch (err) {
-      console.warn('[App] Lưu review lên SQLite thất bại, chuyển lưu cục bộ:', err);
-      setProductReviews((prev) => {
-        const updated = { ...prev, [productId]: [newReview, ...(prev[productId] || [])] };
-        setStorage("net_custom_reviews", updated);
-        return updated;
-      });
-      showToast("Cảm ơn bạn! Đánh giá đã được lưu tạm cục bộ.", "info");
-    }
+    const { review, rating, reviewCount } = await reviewService.addReview(productId, newReview);
+    setProducts((prev) => prev.map((p) => (
+      p.id === productId ? { ...p, rating, reviewCount, reviews: [review, ...(p.reviews || [])] } : p
+    )));
+    showToast("Cảm ơn bạn đã đánh giá sản phẩm!", "success");
+    return review;
   };
 
   useEffect(() => setStorage("net_cart", savedCart), [savedCart]);
@@ -315,13 +303,7 @@ export function App() {
 
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase().trim();
-    return activeProducts.filter(
-      (p) =>
-        p.name.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        (p.specsShort && p.specsShort.toLowerCase().includes(q))
-    ).slice(0, 5);
+    return activeProducts.filter((p) => matchesSearch(p, searchQuery)).slice(0, 5);
   }, [activeProducts, searchQuery]);
 
   const handleSearchSubmit = (e) => {
@@ -350,9 +332,9 @@ export function App() {
         currentUser={currentUser}
         setIsCartOpen={setIsCartOpen}
         setIsAuthOpen={setIsAuthOpen}
+        isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
         searchInputRef={searchInputRef}
-        showToast={showToast}
       />
 
       {/* DYNAMIC ROUTED CONTENT AREA */}
@@ -361,7 +343,6 @@ export function App() {
           <HomePage
             products={activeProducts}
             banners={banners}
-            articles={articles}
             faqs={faqs}
             settings={storeSettings}
             isLoading={isLoadingProducts}
@@ -376,12 +357,7 @@ export function App() {
           />
         )}
 
-        {currentRoute.page === "pdp" && (() => {
-          const pdpProduct = products.find(
-            (p) => p.id === currentRoute.productId || p.slug === currentRoute.productId
-          );
-          const pdpKey = pdpProduct?.id || currentRoute.productId;
-          return (
+        {currentRoute.page === "pdp" && (
           <ProductDetailPage
             products={products}
             productId={currentRoute.productId}
@@ -390,17 +366,34 @@ export function App() {
             wishlist={wishlist}
             onNavigate={navigate}
             onShowToast={showToast}
-            customReviews={productReviews[pdpKey] || []}
+            currentUser={currentUser}
+            onRequireLogin={() => setIsAuthOpen(true)}
             onAddReview={handleAddReview}
             storeSettings={storeSettings}
           />
-          );
-        })()}
+        )}
+
+        {currentRoute.page === "wishlist" && (
+          <WishlistPage
+            products={activeProducts}
+            wishlist={wishlist}
+            onAddToCart={addToCart}
+            onToggleWishlist={toggleWishlist}
+            onQuickView={setQuickViewProduct}
+            onNavigate={navigate}
+          />
+        )}
+
+        {currentRoute.page === "policy" && (
+          <PolicyPage slug={currentRoute.policySlug} storeSettings={storeSettings} onNavigate={navigate} />
+        )}
 
         {currentRoute.page === "category" && (
           <CategoryPage
             products={activeProducts}
             categorySlug={currentRoute.categorySlug}
+            searchQuery={currentRoute.searchQuery}
+            filter={currentRoute.filter}
             onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
             wishlist={wishlist}
@@ -459,7 +452,7 @@ export function App() {
       </main>
 
       {/* FOOTER */}
-      <Footer navigate={navigate} showToast={showToast} storeSettings={storeSettings} />
+      <Footer storeSettings={storeSettings} />
 
       {/* CART DRAWER */}
       <CartDrawer

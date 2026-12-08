@@ -4,37 +4,28 @@ import Icon from './Icon.jsx';
 export function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
   const [rating, setRating] = useState(5);
   const [hoverRating, setHoverRating] = useState(0);
-  const [author, setAuthor] = useState("");
-  const [phone, setPhone] = useState("");
   const [content, setContent] = useState("");
-  const [verifiedBuyer, setVerifiedBuyer] = useState(true);
+  const [error, setError] = useState("");
+  const [isSending, setIsSending] = useState(false);
 
   if (!isOpen || !product) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!author.trim() || !content.trim()) {
-      alert("Vui lòng điền họ tên và nội dung đánh giá!");
-      return;
+    if (isSending) return;
+    setError("");
+    setIsSending(true);
+    try {
+      await onSubmitReview(product.id, { rating, content: content.trim() });
+      setContent("");
+      setRating(5);
+      setHoverRating(0);
+      onClose();
+    } catch (err) {
+      setError(err.message || "Không gửi được đánh giá. Vui lòng thử lại.");
+    } finally {
+      setIsSending(false);
     }
-
-    const newRev = {
-      id: "rev_" + Date.now(),
-      author: author.trim(),
-      phone: phone.trim(),
-      rating,
-      date: "Vừa xong",
-      content: content.trim(),
-      verified: verifiedBuyer
-    };
-
-    onSubmitReview(product.id, newRev);
-    setAuthor("");
-    setPhone("");
-    setContent("");
-    setRating(5);
-    setHoverRating(0);
-    onClose();
   };
 
   return (
@@ -84,33 +75,11 @@ export function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
           </div>
 
           <div>
-            <label className="block font-semibold text-[#141923] mb-1">Họ và tên của bạn *</label>
-            <input
-              type="text"
-              required
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Ví dụ: Hoàng Minh"
-              className="w-full p-2.5 bg-white border border-[#E5E8EC] rounded-xl outline-none focus:border-[#0275A9]"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-[#141923] mb-1">Số điện thoại (để xác thực)</label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Ví dụ: 0912 345 678"
-              className="w-full p-2.5 bg-white border border-[#E5E8EC] rounded-xl outline-none focus:border-[#0275A9]"
-            />
-          </div>
-
-          <div>
             <label className="block font-semibold text-[#141923] mb-1">Cảm nhận chi tiết *</label>
             <textarea
               required
               rows={3}
+              maxLength={1000}
               value={content}
               onChange={(e) => setContent(e.target.value)}
               placeholder="Chia sẻ về camera, pin, độ mượt hay cảm giác cầm nắm..."
@@ -118,15 +87,8 @@ export function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
             />
           </div>
 
-          <label className="flex items-center gap-2 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={verifiedBuyer}
-              onChange={(e) => setVerifiedBuyer(e.target.checked)}
-              className="w-4 h-4 text-[#0275A9] rounded"
-            />
-            <span className="text-[#707783]">Tôi xác nhận đã mua và trải nghiệm thực tế tại nét.</span>
-          </label>
+          <p className="text-[#707783]">Đánh giá hiện tên tài khoản của bạn. Chỉ khách đã nhận hàng mới gửi được.</p>
+          {error && <div role="alert" className="text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">{error}</div>}
 
           <div className="pt-2 flex justify-end gap-2">
             <button
@@ -138,9 +100,10 @@ export function ReviewFormModal({ isOpen, onClose, product, onSubmitReview }) {
             </button>
             <button
               type="submit"
+              disabled={isSending}
               className="px-6 py-2.5 bg-[#0275A9] hover:bg-[#02628e] text-white rounded-xl font-bold transition shadow-sm cursor-pointer"
             >
-              Gửi nhận xét
+              {isSending ? "Đang gửi..." : "Gửi nhận xét"}
             </button>
           </div>
         </form>

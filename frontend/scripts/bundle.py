@@ -54,7 +54,8 @@ def generate_bundle():
 
     data_products = read_src('data/products.js')
     data_categories = read_src('data/categories.js')
-    data_articles = read_src('data/articles.js')
+    data_faqs = read_src('data/faqs.js')
+    data_policies = read_src('data/policies.js')
     data_vouchers = read_src('data/vouchers.js')
 
     utils_formatters = read_src('utils/formatters.js')
@@ -63,6 +64,7 @@ def generate_bundle():
     utils_coupon = read_src('utils/coupon.js')
     utils_cart = read_src('utils/cart.js')
     utils_router = read_src('utils/router.js')
+    utils_search = read_src('utils/search.js')
     utils_form_styles = read_src('utils/formStyles.js')
 
     services_api = read_src('services/api.js')
@@ -97,6 +99,8 @@ def generate_bundle():
     page_category = read_src('pages/CategoryPage.jsx')
     page_orders = read_src('pages/OrdersHistoryPage.jsx')
     page_account = read_src('pages/AccountPage.jsx')
+    page_policy = read_src('pages/PolicyPage.jsx')
+    page_wishlist = read_src('pages/WishlistPage.jsx')
 
     app_jsx = read_src('App.jsx')
 
@@ -114,15 +118,12 @@ def generate_bundle():
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN -->
-  <script src="https://cdn.tailwindcss.com"></script>
-
-  <!-- Lucide Icons (SVG Vector System) -->
-  <script crossorigin src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 
   <!-- React 18, ReactDOM & Babel Standalone (Zero-config client runtime) -->
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone@8.1.6/babel.min.js"></script>
 
   <!-- Tailwind Configuration matching Figma tokens -->
   <script>
@@ -177,7 +178,9 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 
 {data_categories}
 
-{data_articles}
+{data_faqs}
+
+{data_policies}
 
 {data_vouchers}
 
@@ -195,6 +198,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {utils_cart}
 
 {utils_router}
+
+{utils_search}
 
 {utils_form_styles}
 
@@ -263,6 +268,10 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {page_orders}
 
 {page_account}
+
+{page_policy}
+
+{page_wishlist}
 
 // =========================================================================
 // 6. MAIN APP CONTAINER
