@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db, safeJsonParse } from '../config/db.js';
 import { getAdminSession, getCustomerSession } from '../middleware/adminAuth.js';
 import {
-  evaluateVoucher, formatVoucher, isExpired, normalizeVoucherCode, normalizeVoucherType, voucherProblem,
+  evaluateVoucher, formatVoucher, isExpired, isUsedUp, normalizeVoucherCode, normalizeVoucherType, publicVoucher, voucherProblem,
 } from '../services/vouchers.js';
 
 const router = Router();
@@ -26,10 +26,11 @@ router.get('/categories', (req, res) => {
   })));
 });
 
-// GET /api/vouchers - khách chỉ thấy mã còn hạn, admin thấy tất cả
+// GET /api/vouchers - khách chỉ thấy mã còn hạn và còn lượt, admin thấy tất cả
 router.get('/vouchers', (req, res) => {
   const vouchers = db.prepare('SELECT * FROM ma_giam_gia').all().map(formatVoucher);
-  res.json(getAdminSession(req) ? vouchers : vouchers.filter((voucher) => !isExpired(voucher)));
+  if (getAdminSession(req)) return res.json(vouchers);
+  res.json(vouchers.filter((voucher) => !isExpired(voucher) && !isUsedUp(voucher)).map(publicVoucher));
 });
 
 // POST /api/vouchers - admin tạo mới hoặc ghi đè mã cùng tên
@@ -39,16 +40,17 @@ router.post('/vouchers', (req, res) => {
   const type = normalizeVoucherType(body.discountType);
   const value = Number(body.value);
   const expiresAt = String(body.expiresAt || '');
-  const message = voucherProblem({ code, type, value, expiresAt });
+  const maxUses = Number(body.maxUses || 0); // 0 = không giới hạn
+  const message = voucherProblem({ code, type, value, expiresAt, maxUses });
   if (message) return res.status(400).json({ message });
 
   db.prepare(`
     INSERT OR REPLACE INTO ma_giam_gia
-      (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta, giam_toi_da, chi_khach_moi, han_dung)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (ma_voucher, loai_giam_gia, gia_tri_giam, don_toi_thieu, mo_ta, giam_toi_da, chi_khach_moi, han_dung, so_luot_toi_da)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     code, type, value, Number(body.minOrder) || 0, String(body.desc || ''),
-    Number(body.maxDiscount) || null, body.newCustomerOnly ? 1 : 0, expiresAt || null,
+    Number(body.maxDiscount) || null, body.newCustomerOnly ? 1 : 0, expiresAt || null, maxUses || null,
   );
   res.status(201).json(formatVoucher(db.prepare('SELECT * FROM ma_giam_gia WHERE ma_voucher = ?').get(code)));
 });

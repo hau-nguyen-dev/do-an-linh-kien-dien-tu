@@ -19,18 +19,29 @@ const isRealDate = (text) => {
 
 export const isExpired = (voucher) => Boolean(voucher.expiresAt && voucher.expiresAt < todayInVietnam());
 
+export const isUsedUp = (voucher) => Boolean(voucher.maxUses && voucher.usedCount >= voucher.maxUses);
+
 /** Trả về thông báo lỗi, hoặc chuỗi rỗng nếu voucher hợp lệ. */
-export function voucherProblem({ code, type, value, expiresAt }) {
+export function voucherProblem({ code, type, value, expiresAt, maxUses }) {
   if (!code) return 'Mã voucher không được để trống.';
   if (!VOUCHER_TYPES.has(type)) return 'Loại giảm giá không hợp lệ.';
   if (!Number.isFinite(value) || value <= 0) return 'Mức giảm phải lớn hơn 0.';
   if (type === 'percent' && value > MAX_PERCENT) return `Mức giảm phần trăm tối đa ${MAX_PERCENT}%.`;
   if (expiresAt && !isRealDate(expiresAt)) return 'Hạn sử dụng không hợp lệ.';
+  if (!Number.isInteger(maxUses) || maxUses < 0) return 'Số lượt dùng phải là số nguyên, để trống nếu không giới hạn.';
   return '';
 }
 
 const formatMoney = (amount) => `${amount.toLocaleString('vi-VN')}₫`;
 const invalid = (message) => ({ valid: false, discount: 0, message });
+
+/** Số đơn đang dùng mã; đơn hủy trả lại lượt. */
+function countUses(code) {
+  return db.prepare('SELECT trang_thai FROM don_hang WHERE ma_voucher = ?')
+    .all(code)
+    .filter((order) => statusCodeOf(order.trang_thai) !== 'cancelled')
+    .length;
+}
 
 export function formatVoucher(row) {
   const discountType = normalizeVoucherType(row.loai_giam_gia);
@@ -46,9 +57,27 @@ export function formatVoucher(row) {
     maxDiscount: row.giam_toi_da || null,
     newCustomerOnly: Boolean(row.chi_khach_moi),
     expiresAt: row.han_dung || '',
+    maxUses: row.so_luot_toi_da || null,
+    usedCount: countUses(row.ma_voucher),
     desc: row.mo_ta,
     moTa: row.mo_ta,
   };
+}
+
+/** Bỏ số lượt, là số liệu nội bộ của cửa hàng, trước khi gửi voucher cho khách. */
+export function publicVoucher({ maxUses, usedCount, ...voucher }) {
+  return voucher;
+}
+
+const findVoucher = (code) => {
+  const row = db.prepare('SELECT * FROM ma_giam_gia WHERE UPPER(ma_voucher) = ?').get(normalizeVoucherCode(code));
+  return row ? formatVoucher(row) : null;
+};
+
+/** Đơn hủy đã trả lại lượt, nên muốn mở lại thì mã phải còn lượt. Mã đã bị xóa thì không còn giới hạn. */
+export function canReuseVoucher(code) {
+  const voucher = code ? findVoucher(code) : null;
+  return !voucher || !isUsedUp(voucher);
 }
 
 function hasActiveOrder(customerPhone) {
@@ -69,11 +98,10 @@ function discountAmount(voucher, subtotal, shippingFee) {
  * customerPhone để trống (chưa đăng nhập) thì chưa xét điều kiện khách mới; lúc tạo đơn luôn có.
  */
 export function evaluateVoucher({ code, subtotal, shippingFee, customerPhone }) {
-  const row = db.prepare('SELECT * FROM ma_giam_gia WHERE UPPER(ma_voucher) = ?').get(normalizeVoucherCode(code));
-  if (!row) return invalid('Mã giảm giá không tồn tại');
-
-  const voucher = formatVoucher(row);
+  const voucher = findVoucher(code);
+  if (!voucher) return invalid('Mã giảm giá không tồn tại');
   if (isExpired(voucher)) return invalid(`Mã ${voucher.code} đã hết hạn sử dụng`);
+  if (isUsedUp(voucher)) return invalid(`Mã ${voucher.code} đã hết lượt sử dụng`);
   const minOrder = Number(voucher.minOrder) || 0;
   if (subtotal < minOrder) {
     return invalid(`Đơn hàng tối thiểu ${formatMoney(minOrder)} để áp dụng mã này (cần thêm ${formatMoney(minOrder - subtotal)})`);
@@ -87,7 +115,7 @@ export function evaluateVoucher({ code, subtotal, shippingFee, customerPhone }) 
   return {
     valid: true,
     discount: discountAmount(voucher, subtotal, shippingFee),
-    voucher,
+    voucher: publicVoucher(voucher),
     message: `Đã áp dụng mã ${voucher.code}: ${voucher.desc}`,
   };
 }
