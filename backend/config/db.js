@@ -311,6 +311,24 @@ CREATE TABLE IF NOT EXISTS nguoi_dung (
 );
 `);
 
+// Trước đây bỏ trống email thì server tự đặt <sđt>@net.vn; đây không phải email thật của khách
+db.exec("UPDATE nguoi_dung SET email = '' WHERE email = so_dien_thoai || '@net.vn'");
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS dia_chi_giao_hang (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ma_nguoi_dung TEXT NOT NULL REFERENCES nguoi_dung(id) ON DELETE CASCADE,
+    ten_nguoi_nhan TEXT NOT NULL,
+    so_dien_thoai TEXT NOT NULL,
+    tinh_thanh TEXT NOT NULL,
+    phuong_xa TEXT NOT NULL,
+    dia_chi TEXT NOT NULL,
+    mac_dinh INTEGER NOT NULL DEFAULT 0,
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_dia_chi_nguoi_dung ON dia_chi_giao_hang(ma_nguoi_dung);
+`);
+
 export function formatUser(row) {
   if (!row) return null;
   return {
@@ -319,12 +337,6 @@ export function formatUser(row) {
     fullName: row.ho_ten,
     phone: row.so_dien_thoai,
     email: row.email || '',
-    city: row.tinh_thanh || 'Hà Nội',
-    tinhThanh: row.tinh_thanh || 'Hà Nội',
-    district: row.quan_huyen || '',
-    quanHuyen: row.quan_huyen || '',
-    address: row.dia_chi || '',
-    diaChi: row.dia_chi || '',
     tier: row.hang_thanh_vien || 'Hội viên Nét.',
     createdAt: row.ngay_tao,
   };

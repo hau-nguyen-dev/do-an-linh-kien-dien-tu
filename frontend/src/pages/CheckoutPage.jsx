@@ -2,22 +2,19 @@ import React, { useState, useEffect, useRef } from 'react';
 import Icon from '../components/Icon.jsx';
 import { formatVND } from '../utils/formatters.js';
 import { cartItemLabel } from '../utils/cart.js';
+import AddressFormModal from '../components/AddressFormModal.jsx';
+import CheckoutAddress from '../components/CheckoutAddress.jsx';
 import { voucherService } from '../services/voucherService.js';
 
 export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onVoucherRemoved, onOpenVoucherModal }) {
   const [formData, setFormData] = useState({
-    fullName: currentUser?.name || "",
-    phone: currentUser?.phone || "",
-    email: currentUser?.email || "",
-    city: "Hà Nội",
-    district: "Quận Cầu Giấy",
-    address: "",
     note: "",
     shippingMethod: "standard",
     paymentMethod: "vietqr",
   });
 
-  const [errors, setErrors] = useState({});
+  const [selectedAddress, setSelectedAddress] = useState(null);
+  const [isAddingAddress, setIsAddingAddress] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [couponInput, setCouponInput] = useState(selectedVoucherCode || "");
   const [appliedVoucher, setAppliedVoucher] = useState(null);
@@ -78,29 +75,6 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
     if (appliedVoucher && cart.length > 0) applyCode(appliedVoucher.code, { silent: true });
   }, [cartSubtotal, shippingFee]);
 
-  const validateField = (name, value) => {
-    let err = "";
-    if (name === "fullName") {
-      if (!value.trim()) err = "Vui lòng nhập họ và tên";
-      else if (value.trim().split(" ").length < 2) err = "Vui lòng nhập cả họ và tên đầy đủ";
-    }
-    if (name === "phone") {
-      const phoneRegex = /^0(3|5|7|8|9)[0-9]{8}$/;
-      if (!value.trim()) err = "Vui lòng nhập số điện thoại nhận hàng";
-      else if (!phoneRegex.test(value.trim())) err = "Số điện thoại không hợp lệ (10 số, bắt đầu bằng 03, 05, 07, 08, 09)";
-    }
-    if (name === "email" && value.trim()) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(value.trim())) err = "Định dạng email không hợp lệ";
-    }
-    if (name === "address") {
-      if (!value.trim()) err = "Vui lòng nhập số nhà, tên đường chi tiết";
-      else if (value.trim().length < 5) err = "Địa chỉ nhận hàng quá ngắn";
-    }
-    setErrors((prev) => ({ ...prev, [name]: err }));
-    return err;
-  };
-
   const handleApplyCoupon = () => {
     if (!couponInput.trim()) {
       onShowToast("Vui lòng nhập mã giảm giá", "info");
@@ -112,13 +86,8 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
   const handleSubmitOrder = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
-    const e1 = validateField("fullName", formData.fullName);
-    const e2 = validateField("phone", formData.phone);
-    const e3 = validateField("email", formData.email);
-    const e4 = validateField("address", formData.address);
-
-    if (e1 || e2 || e3 || e4) {
-      onShowToast("Vui lòng kiểm tra và sửa các thông tin chưa đúng!", "info");
+    if (!selectedAddress) {
+      onShowToast("Vui lòng thêm địa chỉ nhận hàng trước khi đặt!", "info");
       return;
     }
 
@@ -131,7 +100,10 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
     try {
       // Mã đơn do server cấp nên phải chờ server trả về trước khi chuyển trang
       const created = await onAddOrder({
-        customer: formData,
+        delivery: selectedAddress,
+        note: formData.note,
+        paymentMethod: formData.paymentMethod,
+        shippingMethod: formData.shippingMethod,
         items: cart,
         voucherCode: appliedVoucher?.code || "",
         total: finalTotal,
@@ -167,6 +139,7 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
   }
 
   return (
+    <>
     <div className="w-full max-w-6xl mx-auto px-4 sm:px-8 py-8 animate-in zoom-in-95 duration-200">
       <div className="flex items-center gap-2 text-xs text-[#707783] mb-6">
         <button onClick={() => onNavigate("#/")} className="hover:text-[#0275A9]">Trang chủ</button>
@@ -181,84 +154,10 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
           <div className="p-6 bg-white border border-[#E5E8EC] rounded-2xl shadow-2xs space-y-4">
             <h3 className="font-bold text-sm text-[#141923] flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#0275A9] text-white text-xs flex items-center justify-center font-bold">1</span>
-              Thông tin người nhận hàng
+              Địa chỉ nhận hàng
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-              <div>
-                <label className="block text-[#707783] mb-1 font-medium">Họ và tên *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.fullName}
-                  onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                  placeholder="Ví dụ: Nguyễn Văn A"
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-                />
-              </div>
-              <div>
-                <label className="block text-[#707783] mb-1 font-medium">Số điện thoại *</label>
-                <input
-                  type="tel"
-                  required
-                  value={formData.phone}
-                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  placeholder="Ví dụ: 0912345678"
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-                />
-              </div>
-            </div>
-
-            <div className="text-xs">
-              <label className="block text-[#707783] mb-1 font-medium">Email nhận hóa đơn điện tử VAT</label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="email@example.com"
-                className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
-              <div>
-                <label className="block text-[#707783] mb-1 font-medium">Tỉnh / Thành phố *</label>
-                <select
-                  value={formData.city}
-                  onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-                >
-                  <option value="Hà Nội">Hà Nội</option>
-                  <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
-                  <option value="Đà Nẵng">Đà Nẵng</option>
-                  <option value="Hải Phòng">Hải Phòng</option>
-                  <option value="Cần Thơ">Cần Thơ</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-[#707783] mb-1 font-medium">Quận / Huyện *</label>
-                <input
-                  type="text"
-                  required
-                  value={formData.district}
-                  onChange={(e) => setFormData({ ...formData, district: e.target.value })}
-                  placeholder="Quận / Huyện"
-                  className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-                />
-              </div>
-            </div>
-
-            <div className="text-xs">
-              <label className="block text-[#707783] mb-1 font-medium">Địa chỉ chi tiết (Số nhà, tên đường, tòa nhà) *</label>
-              <input
-                type="text"
-                required
-                value={formData.address}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                placeholder="Số 123 đường Cầu Giấy, P. Dịch Vọng..."
-                className="w-full p-2.5 bg-[#F8FAFC] border border-[#E5E8EC] rounded-lg outline-none focus:border-[#0275A9] text-[#141923]"
-              />
-            </div>
+            <CheckoutAddress selected={selectedAddress} onSelect={setSelectedAddress} onAdd={() => setIsAddingAddress(true)} />
 
             <div className="text-xs">
               <label className="block text-[#707783] mb-1 font-medium">Ghi chú giao hàng</label>
@@ -327,29 +226,6 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
                   <div className="font-bold text-[#141923]">Thanh toán tiền mặt khi nhận hàng (COD)</div>
                   <p className="text-[#707783] text-[11px] mt-0.5">
                     Nhận hàng, kiểm tra ngoại quan máy và thanh toán trực tiếp cho nhân viên giao hàng.
-                  </p>
-                </div>
-              </label>
-
-              {/* Card Option */}
-              <label
-                className={`p-3.5 border rounded-xl flex items-start gap-3 cursor-pointer transition ${
-                  formData.paymentMethod === "card"
-                    ? "border-[#0275A9] bg-[#EAF4FA]"
-                    : "border-[#E5E8EC] hover:border-[#CBD5E1]"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  checked={formData.paymentMethod === "card"}
-                  onChange={() => setFormData({ ...formData, paymentMethod: "card" })}
-                  className="mt-0.5 text-[#0275A9]"
-                />
-                <div className="flex-1">
-                  <div className="font-bold text-[#141923]">Thẻ ATM nội địa / Visa / Mastercard / JCB</div>
-                  <p className="text-[#707783] text-[11px] mt-0.5">
-                    Cổng thanh toán mã hóa bảo mật 256-bit chuẩn PCI-DSS.
                   </p>
                 </div>
               </label>
@@ -466,6 +342,17 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
         </div>
       </form>
     </div>
+    {isAddingAddress && (
+      <AddressFormModal
+        address={{ recipientName: currentUser.name, phone: currentUser.phone }}
+        onClose={() => setIsAddingAddress(false)}
+        onSaved={(saved) => {
+          setIsAddingAddress(false);
+          setSelectedAddress(saved);
+        }}
+      />
+    )}
+    </>
   );
 }
 

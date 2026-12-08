@@ -20,6 +20,7 @@ import CartDrawer from './components/CartDrawer.jsx';
 import QuickViewModal from './components/QuickViewModal.jsx';
 import VoucherModal from './components/VoucherModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import LoginPrompt from './components/LoginPrompt.jsx';
 import Toast from './components/Toast.jsx';
 
 // Pages
@@ -27,8 +28,16 @@ import HomePage from './pages/HomePage.jsx';
 import ProductDetailPage from './pages/ProductDetailPage.jsx';
 import CategoryPage from './pages/CategoryPage.jsx';
 import CheckoutPage from './pages/CheckoutPage.jsx';
+import AccountPage from './pages/AccountPage.jsx';
 import OrderSuccessPage from './pages/OrderSuccessPage.jsx';
 import OrdersHistoryPage from './pages/OrdersHistoryPage.jsx';
+
+// Các trang cần tài khoản: chưa đăng nhập thì hiện lời nhắc này thay cho nội dung trang
+const LOGIN_PROMPTS = {
+  checkout: "Bạn cần tài khoản để đặt hàng và theo dõi đơn. Giỏ hàng của bạn vẫn được giữ nguyên.",
+  orders: "Đăng nhập để xem và theo dõi đơn hàng của bạn.",
+  account: "Đăng nhập để sửa thông tin và sổ địa chỉ.",
+};
 
 export function App() {
   // 1. ROUTER STATE
@@ -135,16 +144,16 @@ export function App() {
 
   // Trả về đơn do server tạo (mã đơn do server cấp). Lỗi được ném lên để trang thanh toán hiển thị.
   // Server tự tính giá; total chỉ để server đối chiếu với số tiền khách đang thấy.
-  const handleAddOrder = async ({ customer, items, voucherCode, total }) => {
+  const handleAddOrder = async ({ delivery, note, paymentMethod, shippingMethod, items, voucherCode, total }) => {
     const created = await orderService.createOrder({
-      customerName: customer.fullName,
-      phone: customer.phone,
-      address: customer.address,
-      district: customer.district,
-      city: customer.city,
-      note: customer.note,
-      paymentMethod: customer.paymentMethod,
-      shippingMethod: customer.shippingMethod,
+      customerName: delivery.recipientName,
+      phone: delivery.phone,
+      address: delivery.address,
+      ward: delivery.ward,
+      city: delivery.city,
+      note,
+      paymentMethod,
+      shippingMethod,
       items: items.map(({ id, name, variantId, selectedColor, selectedStorage, quantity }) => (
         { id, name, variantId, selectedColor, selectedStorage, quantity }
       )),
@@ -401,7 +410,21 @@ export function App() {
           />
         )}
 
-        {currentRoute.page === "checkout" && (
+        {!currentUser && LOGIN_PROMPTS[currentRoute.page] && (
+          <LoginPrompt message={LOGIN_PROMPTS[currentRoute.page]} onLogin={() => setIsAuthOpen(true)} />
+        )}
+
+        {currentUser && currentRoute.page === "account" && (
+          <AccountPage
+            key={currentUser.id}
+            user={currentUser}
+            onUserUpdated={setCurrentUser}
+            onNavigate={navigate}
+            onShowToast={showToast}
+          />
+        )}
+
+        {currentUser && currentRoute.page === "checkout" && (
           <CheckoutPage
             cart={cart}
             cartSubtotal={cartSubtotal}
@@ -424,7 +447,7 @@ export function App() {
           />
         )}
 
-        {currentRoute.page === "orders" && (
+        {currentUser && currentRoute.page === "orders" && (
           <OrdersHistoryPage
             orders={orders}
             onNavigate={navigate}
@@ -476,6 +499,7 @@ export function App() {
         currentUser={currentUser}
         onLogin={(userData) => {
           setCurrentUser(userData);
+          setIsAuthOpen(false);
           showToast(`Chào mừng trở lại, ${userData.name}!`, "success");
         }}
         onLogout={() => {
@@ -486,6 +510,10 @@ export function App() {
         onNavigateOrders={() => {
           setIsAuthOpen(false);
           navigate("#/orders");
+        }}
+        onNavigateAccount={() => {
+          setIsAuthOpen(false);
+          navigate("#/account");
         }}
       />
 

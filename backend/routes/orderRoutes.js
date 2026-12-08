@@ -68,8 +68,6 @@ const MAX_METHOD_LENGTH = 60;
 const PAYMENT_METHOD_LABELS = new Map([
   ['cod', 'Thanh toán khi nhận hàng (COD)'],
   ['vietqr', 'Chuyển khoản VietQR'],
-  ['banking', 'Chuyển khoản VietQR'],
-  ['momo', 'Ví MoMo'],
 ]);
 
 const clean = (value, maxLength) => String(value ?? '').trim().slice(0, maxLength);
@@ -133,20 +131,20 @@ function rejectRapidOrders(accountPhone) {
   if (recent) throw new OrderError('Bạn vừa tạo đơn hàng cách đây ít giây. Vui lòng chờ 15 giây trước khi đặt đơn tiếp theo.', 429);
 }
 
-// Người nhận có thể khác chủ tài khoản; địa chỉ phải đủ số nhà, quận/huyện và tỉnh/thành
+// Người nhận có thể khác chủ tài khoản; địa chỉ phải đủ số nhà, phường/xã và tỉnh/thành
 function readDelivery(body, user) {
   const street = clean(body.address ?? body.diaChi, MAX_ADDRESS_LENGTH);
-  const district = clean(body.district ?? body.quanHuyen, MAX_AREA_LENGTH);
+  const ward = clean(body.ward ?? body.district, MAX_AREA_LENGTH);
   const city = clean(body.city ?? body.tinhThanh, MAX_AREA_LENGTH);
-  if (!street || !district || !city) {
-    throw new OrderError('Vui lòng nhập đủ địa chỉ, quận/huyện và tỉnh/thành phố nhận hàng.');
+  if (!street || !ward || !city) {
+    throw new OrderError('Vui lòng nhập đủ địa chỉ, phường/xã và tỉnh/thành phố nhận hàng.');
   }
   const phone = String(body.phone || user.so_dien_thoai).replace(/[\s.-]/g, '');
   if (!PHONE_PATTERN.test(phone)) throw new OrderError('Số điện thoại người nhận không hợp lệ.');
   return {
     name: clean(body.customerName ?? body.tenKhachHang, MAX_NAME_LENGTH) || user.ho_ten,
     phone,
-    address: `${street}, ${district}, ${city}`,
+    address: `${street}, ${ward}, ${city}`,
     note: clean(body.note ?? body.ghiChu, MAX_NOTE_LENGTH),
   };
 }
@@ -164,7 +162,7 @@ function insertOrder({ user, delivery, quote, paymentMethod }) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
   `).run(
     id, delivery.name, user.so_dien_thoai, delivery.phone, delivery.address, delivery.note,
-    PAYMENT_METHOD_LABELS.get(paymentMethod) || paymentMethod,
+    PAYMENT_METHOD_LABELS.get(paymentMethod),
     JSON.stringify(quote.lines), quote.subtotal, quote.shippingFee, quote.discount, quote.total, status, quote.voucherCode, user.id,
     isQr ? deadlineAfter(MANUAL_PAYMENT_WINDOW_MS) : null, // có link payOS thì rút ngắn khi tạo link xong
   );
@@ -179,6 +177,7 @@ router.post('/', async (req, res) => {
 
   const delivery = readDelivery(body, user);
   const paymentMethod = clean(body.paymentMethod ?? body.phuongThucThanhToan, MAX_METHOD_LENGTH) || 'cod';
+  if (!PAYMENT_METHOD_LABELS.has(paymentMethod)) throw new OrderError('Phương thức thanh toán không được hỗ trợ.');
   const quote = quoteOrder({
     items: body.items ?? body.danhSachSanPham,
     shippingMethod: body.shippingMethod,

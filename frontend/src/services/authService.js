@@ -19,6 +19,11 @@ export const authService = {
     return saveSession(await apiClient('/auth/register', { method: 'POST', body: { fullName, phone, email, password } }));
   },
 
+  /** Chỉ gửi trường cần đổi; đổi mật khẩu phải kèm currentPassword */
+  async updateProfile(changes) {
+    return (await apiClient('/auth/profile', { method: 'PUT', body: changes })).user;
+  },
+
   logout() {
     localStorage.removeItem(AUTH_TOKEN_KEY);
   },
