@@ -133,7 +133,8 @@ export function requireAdmin(req, res, next) {
 
 // Cac thao tac ghi cong khai (khach hang dung) - moi thao tac ghi khac deu can quyen admin.
 const PUBLIC_WRITES = [
-  ['POST', /^\/api\/auth\/(register|login)$/],
+  ['POST', /^\/api\/auth\/(register|login|send-otp|verify-email\/send-otp)$/],
+  ['POST', /^\/api\/auth\/forgot-password\/(send-otp|reset)$/],
   ['PUT', /^\/api\/auth\/profile$/],
   ['POST', /^\/api\/addresses$/], // route tự kiểm tra khách là chủ địa chỉ
   ['PUT', /^\/api\/addresses\/\d+$/],

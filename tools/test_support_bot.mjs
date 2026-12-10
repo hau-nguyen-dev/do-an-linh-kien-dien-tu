@@ -20,6 +20,29 @@ let tmpDir;
 let dbFile;
 let adminToken;
 let customerCounter = 0;
+const otpLog = new Map();
+
+function watchOtpStdout(proc) {
+  let buf = '';
+  proc.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const m = line.match(/\[Email OTP\] Mã xác thực \([^)]+\) cho ([^\s:]+): (\d{6})/);
+      if (m) otpLog.set(m[1].toLowerCase(), m[2]);
+    }
+  });
+}
+
+async function readOtpFor(email) {
+  const key = email.toLowerCase();
+  for (let i = 0; i < 20; i += 1) {
+    if (otpLog.has(key)) return otpLog.get(key);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Không thấy mã OTP cho ${email}`);
+}
 
 async function call(method, url, { body, token, ip } = {}) {
   const res = await fetch(BASE + url, {
@@ -46,8 +69,11 @@ function withDb(fn) {
 async function newCustomer() {
   customerCounter += 1;
   const phone = `09610000${String(customerCounter).padStart(2, '0')}`;
+  const email = `support.${customerCounter}@example.com`;
+  assert.equal((await call('POST', '/auth/send-otp', { body: { email } })).status, 200);
+  const emailOtp = await readOtpFor(email);
   const res = await call('POST', '/auth/register', {
-    body: { phone, fullName: `Khách Test ${customerCounter}`, password: 'abc12345' },
+    body: { phone, fullName: `Khách Test ${customerCounter}`, email, emailOtp, password: 'abc12345' },
   });
   assert.equal(res.status, 201, JSON.stringify(res.data));
   return { phone, token: res.data.token };
@@ -81,6 +107,9 @@ before(async () => {
       PAYOS_CLIENT_ID: '',
       PAYOS_API_KEY: '',
       PAYOS_CHECKSUM_KEY: '',
+      SMTP_USER: '',
+      SMTP_PASS: '',
+      RESEND_API_KEY: '',
       TRUST_PROXY: '1',
       PORT: String(PORT),
       DB_PATH: dbFile,
@@ -88,8 +117,9 @@ before(async () => {
       ADMIN_PASSWORD: ADMIN.password,
       ADMIN_TOKEN_SECRET: 'test-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  watchOtpStdout(server);
   for (let i = 0; i < 50; i += 1) {
     try {
       if ((await fetch(`${BASE}/health`)).ok) break;

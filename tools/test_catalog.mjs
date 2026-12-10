@@ -131,8 +131,19 @@ test('nhập CSDL: lần đầu thêm đủ, chạy lại không tạo bản tr�
 
 test('server: trả sản phẩm mới qua API và khách đặt được biến thể đắt hơn giá gốc', async () => {
   const server = spawn(process.execPath, [path.join(root, 'backend', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DB_PATH: dbFile, ADMIN_USERNAME: 'testadmin', ADMIN_PASSWORD: 'Matkhau-Test-123', ADMIN_TOKEN_SECRET: 'test-secret' },
-    stdio: 'ignore',
+    env: { ...process.env, PORT: String(PORT), DB_PATH: dbFile, SMTP_USER: '', SMTP_PASS: '', RESEND_API_KEY: '', ADMIN_USERNAME: 'testadmin', ADMIN_PASSWORD: 'Matkhau-Test-123', ADMIN_TOKEN_SECRET: 'test-secret' },
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const otpLog = new Map();
+  let buf = '';
+  server.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const m = line.match(/\[Email OTP\] Mã xác thực \([^)]+\) cho ([^\s:]+): (\d{6})/);
+      if (m) otpLog.set(m[1].toLowerCase(), m[2]);
+    }
   });
   try {
     for (let i = 0; i < 50; i += 1) {
@@ -145,9 +156,15 @@ test('server: trả sản phẩm mới qua API và khách đặt được biến
     assert.equal(ipad.variantGroups[1].name, 'Dung lượng (Wi-Fi)');
 
     const variant = ipad.variants.find((v) => v.name === 'Tím · 512 GB');
+    const email = 'danhmuc@example.com';
+    await fetch(`${BASE}/auth/send-otp`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    for (let i = 0; i < 20 && !otpLog.has(email); i += 1) await new Promise((r) => setTimeout(r, 25));
     const reg = await fetch(`${BASE}/auth/register`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: '0930000001', fullName: 'Khach Danh Muc', password: 'matkhau-dai-1' }),
+      body: JSON.stringify({ phone: '0930000001', fullName: 'Khach Danh Muc', email, emailOtp: otpLog.get(email), password: 'matkhau-dai-1' }),
     }).then((r) => r.json());
     const order = await fetch(`${BASE}/orders`, {
       method: 'POST',

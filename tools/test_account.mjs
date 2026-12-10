@@ -19,6 +19,29 @@ const MAX_ADDRESSES = 10;
 let server;
 let tmpDir;
 let customerCounter = 0;
+const otpLog = new Map();
+
+function watchOtpStdout(proc) {
+  let buf = '';
+  proc.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const m = line.match(/\[Email OTP\] Mã xác thực \([^)]+\) cho ([^\s:]+): (\d{6})/);
+      if (m) otpLog.set(m[1].toLowerCase(), m[2]);
+    }
+  });
+}
+
+async function readOtpFor(email) {
+  const key = email.toLowerCase();
+  for (let i = 0; i < 20; i += 1) {
+    if (otpLog.has(key)) return otpLog.get(key);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Không thấy mã OTP cho ${email}`);
+}
 
 async function call(method, url, { body, token } = {}) {
   const res = await fetch(BASE + url, {
@@ -35,7 +58,11 @@ async function call(method, url, { body, token } = {}) {
 async function newCustomer(extra = {}) {
   customerCounter += 1;
   const phone = `09400000${String(customerCounter).padStart(2, '0')}`;
-  const res = await call('POST', '/auth/register', { body: { phone, fullName: 'Khach Tai Khoan', password: PASSWORD, ...extra } });
+  const email = extra.email ?? `khach.acc.${customerCounter}@example.com`;
+  const otpRes = await call('POST', '/auth/send-otp', { body: { email } });
+  assert.equal(otpRes.status, 200, JSON.stringify(otpRes.data));
+  const emailOtp = await readOtpFor(email);
+  const res = await call('POST', '/auth/register', { body: { phone, fullName: 'Khach Tai Khoan', password: PASSWORD, email, emailOtp, ...extra } });
   assert.equal(res.status, 201, JSON.stringify(res.data));
   return { phone, token: res.data.token, user: res.data.user };
 }
@@ -52,11 +79,13 @@ before(async () => {
     env: {
       ...process.env,
       PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '',
+      SMTP_USER: '', SMTP_PASS: '', RESEND_API_KEY: '',
       PORT: String(PORT), DB_PATH: dbFile,
       ADMIN_USERNAME: 'testadmin', ADMIN_PASSWORD: 'Matkhau-Test-123', ADMIN_TOKEN_SECRET: 'test-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  watchOtpStdout(server);
   for (let i = 0; i < 50; i += 1) {
     try { if ((await fetch(`${BASE}/health`)).ok) break; } catch { /* server chưa sẵn sàng */ }
     await new Promise((r) => setTimeout(r, 200));
@@ -74,19 +103,27 @@ after(async () => {
 
 // ---------------------------------------------------------------- hồ sơ
 
-test('đăng ký không nhập email thì để trống, không tự đặt email giả', async () => {
-  assert.equal((await newCustomer()).user.email, '');
-  assert.equal((await newCustomer({ email: 'khach@example.com' })).user.email, 'khach@example.com');
+test('đăng ký bắt buộc email đã xác thực OTP, không tự đặt email giả', async () => {
+  const customer = await newCustomer({ email: 'khach@example.com' });
+  assert.equal(customer.user.email, 'khach@example.com');
+  assert.equal(customer.user.emailVerified, true);
 });
 
-test('hồ sơ: đổi tên, email và xóa được email; từ chối email sai hoặc tên trống', async () => {
+test('hồ sơ: đổi tên, đổi email qua OTP; từ chối xóa email đã xác thực, email sai hoặc tên trống', async () => {
   const { token } = await newCustomer({ email: 'cu@example.com' });
   const update = (body) => call('PUT', '/auth/profile', { token, body });
   const renamed = await update({ fullName: 'Tên Mới' });
   assert.equal(renamed.data.user.name, 'Tên Mới');
   assert.equal(renamed.data.user.email, 'cu@example.com', 'không gửi email thì giữ nguyên');
-  assert.equal((await update({ email: '' })).data.user.email, '');
+  assert.equal((await update({ email: '' })).status, 400);
   assert.equal((await update({ email: 'sai-dinh-dang' })).status, 400);
+  assert.equal((await update({ email: 'moi@example.com' })).status, 400);
+  assert.equal((await call('POST', '/auth/verify-email/send-otp', { token, body: { email: 'moi@example.com' } })).status, 200);
+  const otp = await readOtpFor('moi@example.com');
+  const updated = await update({ email: 'moi@example.com', emailOtp: otp });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.data.user.email, 'moi@example.com');
+  assert.equal(updated.data.user.emailVerified, true);
   assert.equal((await update({ fullName: '   ' })).status, 400);
 });
 

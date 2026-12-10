@@ -310,12 +310,30 @@ CREATE TABLE IF NOT EXISTS nguoi_dung (
     so_dien_thoai TEXT UNIQUE NOT NULL,
     mat_khau TEXT NOT NULL,
     email TEXT,
+    email_da_xac_thuc INTEGER NOT NULL DEFAULT 0,
     tinh_thanh TEXT DEFAULT 'Hà Nội',
     quan_huyen TEXT DEFAULT '',
     dia_chi TEXT DEFAULT '',
     hang_thanh_vien TEXT DEFAULT 'Hội viên Nét.',
     ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+`);
+addColumnIfMissing('nguoi_dung', 'email_da_xac_thuc', 'INTEGER DEFAULT 0');
+db.exec(`
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nguoi_dung_email_unique
+  ON nguoi_dung(LOWER(email)) WHERE email IS NOT NULL AND email != '';
+CREATE TABLE IF NOT EXISTS ma_otp_email (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    muc_dich TEXT NOT NULL,
+    ma_bam TEXT NOT NULL,
+    muoi TEXT NOT NULL,
+    so_lan_sai INTEGER NOT NULL DEFAULT 0,
+    het_han_luc INTEGER NOT NULL,
+    da_dung INTEGER NOT NULL DEFAULT 0,
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ma_otp_email_lookup ON ma_otp_email(email, muc_dich, da_dung);
 `);
 
 db.exec(`
@@ -450,6 +468,7 @@ export function formatUser(row) {
     fullName: row.ho_ten,
     phone: row.so_dien_thoai,
     email: row.email || '',
+    emailVerified: Boolean(row.email_da_xac_thuc),
     tier: row.hang_thanh_vien || 'Hội viên Nét.',
     createdAt: row.ngay_tao,
   };
