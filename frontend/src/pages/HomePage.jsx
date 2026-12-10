@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import ProductCard from '../components/ProductCard.jsx';
+import HeroBannerSlider from '../components/HeroBannerSlider.jsx';
 import Icon from '../components/Icon.jsx';
 import { FAQS } from '../data/faqs.js';
 
@@ -21,17 +22,7 @@ function HomePage({
   const [selectedBrand, setSelectedBrand] = useState("all");
   const [selectedEcosystemTab, setSelectedEcosystemTab] = useState("work");
 
-  // Lấy dữ liệu Hero Banner và Promo Banners thật từ Database Backend
-  const heroBanner = banners.find((b) => b.id === "hero") || {
-    tag: "01 / CHIẾN DỊCH CHÍNH",
-    title: "Đỉnh cao.\nTrong tầm tay.",
-    description: "Titan sa mạc. Nâng cấp camera 48MP Fusion và chip A18 Pro tối tân. Sẵn sàng cho mọi sáng tạo đỉnh cao.",
-    buttonText: "Khám phá ngay",
-    buttonLink: "#/product/p1",
-    priceText: "28.490.000₫",
-    img: "src/assets/img/hero-iphone-16-pro.png",
-  };
-
+  // Lấy dữ liệu Promo Banners thật từ Database Backend
   const promoTradein = banners.find((b) => b.id === "promo_tradein") || {
     tag: "THU CŨ ĐỔI MỚI",
     title: "Máy cũ trao tay.\nTrải nghiệm mới tới.",
@@ -85,49 +76,8 @@ function HomePage({
 
   return (
     <div className="w-full flex flex-col space-y-12 pb-12 animate-in zoom-in-95 duration-200">
-      {/* 1. HERO BANNER: Nạp dữ liệu thật từ Database */}
-      <section className="ChiNDChNIBT w-full pt-6 px-4 sm:px-8 lg:px-8 flex flex-col justify-start items-start overflow-hidden">
-        <div className="Iphone16Pro w-full min-h-[480px] lg:h-[520px] px-6 sm:px-12 lg:px-[52px] py-10 relative bg-[#F0F2F4] overflow-hidden rounded-[20px] flex flex-col lg:flex-row justify-between items-center">
-          <div className="ThNgIPChiNDCh max-w-[500px] z-10 flex flex-col gap-[22px] items-start text-left relative">
-            <div className="BSUTP text-[#0275A9] text-[11px] font-semibold tracking-wider uppercase">
-              {heroBanner.tag}
-            </div>
-            <h1 className="TiuChINDCh text-[#141923] text-4xl sm:text-5xl lg:text-[64px] font-semibold leading-tight lg:leading-[67.20px] tracking-tight whitespace-pre-line">
-              {heroBanner.title}
-            </h1>
-            <p className="MT text-[#707783] text-[15px] font-normal leading-[24px] max-w-[400px]">
-              {heroBanner.description}
-            </p>
-
-            <div className="MuaSnPhm flex flex-wrap items-center gap-[22px] pt-2">
-              <button
-                onClick={() => onNavigate(heroBanner.buttonLink || "#/product/p1")}
-                className="NtHnhNg px-[22px] py-[14px] bg-[#0275A9] hover:bg-[#02628e] text-white text-[14px] font-semibold rounded-full flex items-center gap-4 transition shadow-md active:scale-95 duration-150 cursor-pointer"
-              >
-                <span>{heroBanner.buttonText || "Khám phá ngay"}</span>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <line x1="7" y1="17" x2="17" y2="7" />
-                  <polyline points="7 7 17 7 17 17" />
-                </svg>
-              </button>
-
-              {heroBanner.priceText && (
-                <div className="GiKhiIm flex flex-col gap-[3px]">
-                  <span className="ChThchGi text-[#707783] text-[11px] font-normal">Giá chỉ từ</span>
-                  <span className="Gi text-[#141923] text-[21px] font-semibold tracking-tight">{heroBanner.priceText}</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Hero Banner Image */}
-          <img
-            src={heroBanner.img}
-            alt={heroBanner.title}
-            className="NhChiNDChIPhone w-full sm:w-[85%] lg:w-[846px] h-auto lg:h-[520px] static lg:absolute lg:right-0 lg:top-0 object-cover object-left lg:object-center pointer-events-none z-0 mt-8 lg:mt-0 drop-shadow-2xl"
-          />
-        </div>
-      </section>
+      {/* 1. HERO BANNER SLIDE: Dạng băng chuyền quảng cáo ngang từ Database */}
+      <HeroBannerSlider banners={banners} onNavigate={onNavigate} />
 
       {/* 2. SERVICES HIGHLIGHTS BAR */}
       <section className="ImNiBTDChV w-full px-4 sm:px-8 lg:px-8 py-5 flex flex-wrap md:flex-nowrap justify-between items-center gap-4 border-b border-[#E5E8EC] text-[#707783] text-[12px]">

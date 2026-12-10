@@ -77,6 +77,7 @@ def generate_bundle():
     services_address = read_src('services/addressService.js')
 
     comp_icon = read_src('components/Icon.jsx')
+    comp_hero_slider = read_src('components/HeroBannerSlider.jsx')
     comp_header = read_src('components/Header.jsx')
     comp_footer = read_src('components/Footer.jsx')
     comp_cart = read_src('components/CartDrawer.jsx')
@@ -224,6 +225,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 // 4. COMPONENTS
 // =========================================================================
 {comp_icon}
+
+{comp_hero_slider}
 
 {comp_toast}
 
