@@ -22,6 +22,7 @@ import QuickViewModal from './components/QuickViewModal.jsx';
 import VoucherModal from './components/VoucherModal.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import LoginPrompt from './components/LoginPrompt.jsx';
+import SupportChatWidget from './components/SupportChatWidget.jsx';
 import Toast from './components/Toast.jsx';
 
 // Pages
@@ -516,6 +517,16 @@ export function App() {
         onClose={() => setQuickViewProduct(null)}
         onAddToCart={(p) => addToCart(p)}
         onViewDetail={(id) => navigate(`#/product/${id}`)}
+      />
+
+      {/* CHATBOT CSKH */}
+      <SupportChatWidget
+        products={activeProducts}
+        currentUser={currentUser}
+        onAddToCart={(p) => addToCart(p)}
+        onNavigate={navigate}
+        onRequireLogin={() => setIsAuthOpen(true)}
+        onShowToast={showToast}
       />
 
       {/* TOAST SYSTEM */}

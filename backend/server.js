@@ -14,6 +14,7 @@ import authRoutes from './routes/authRoutes.js';
 import addressRoutes from './routes/addressRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import paymentRoutes from './routes/paymentRoutes.js';
+import supportRoutes from './routes/supportRoutes.js';
 import { ensureAdminSeed, guardWrites } from './middleware/adminAuth.js';
 import { startOrderExpiry } from './services/orders.js';
 
@@ -74,6 +75,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/addresses', addressRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/payment', paymentRoutes);
+app.use('/api/support', supportRoutes);
 app.use('/api', settingRoutes);
 
 // Error Handler

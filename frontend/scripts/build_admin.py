@@ -4,7 +4,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Các phần admin viết ở file riêng, được chèn vào trước AdminApp
-ADMIN_PANEL_FILES = ['exportExcel.js', 'ReportsPanel.jsx', 'CustomersPanel.jsx']
+ADMIN_PANEL_FILES = ['exportExcel.js', 'ReportsPanel.jsx', 'CustomersPanel.jsx', 'SupportPanel.jsx']
 panels_code = '\n'.join(
     open(os.path.join(ROOT, 'src', 'admin', name), 'r', encoding='utf-8').read() for name in ADMIN_PANEL_FILES
 )
@@ -212,6 +212,9 @@ function Icon({ name, className = "w-5 h-5", size = 20 }) {
     ),
     "message-square": (
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    ),
+    "headphones": (
+      <path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3" />
     ),
     "search": (
       <>
@@ -2845,6 +2848,7 @@ function AdminApp({ onLogout }) {
   const [comments, setComments] = useState([]);
   const [replyingCommentId, setReplyingCommentId] = useState(null);
   const [replyContent, setReplyContent] = useState("");
+  const [supportTickets, setSupportTickets] = useState([]);
 
   // State quản lý Banners, FAQs, Settings từ Backend SQLite
   const [banners, setBanners] = useState([]);
@@ -2924,6 +2928,10 @@ function AdminApp({ onLogout }) {
         .then((res) => res.json())
         .then((data) => { if (Array.isArray(data)) setComments(data); })
         .catch(() => {});
+      adminFetch(`${BACKEND_URL}/support/tickets`)
+        .then((res) => res.json())
+        .then((data) => { if (Array.isArray(data)) setSupportTickets(data); })
+        .catch(() => {});
     }, 5000);
     return () => clearInterval(timer);
   }, []);
@@ -2967,6 +2975,11 @@ function AdminApp({ onLogout }) {
       .then((res) => res.json())
       .then((data) => { if (Array.isArray(data)) setReviews(data); })
       .catch((err) => console.warn("[Admin] Chưa kết nối được Backend reviews:", err));
+
+    adminFetch(`${BACKEND_URL}/support/tickets`)
+      .then((res) => res.json())
+      .then((data) => { if (Array.isArray(data)) setSupportTickets(data); })
+      .catch((err) => console.warn("[Admin] Chưa kết nối được Backend support tickets:", err));
   }, []);
 
   // Sync back to storage on change
@@ -3324,6 +3337,7 @@ function AdminApp({ onLogout }) {
             { id: "vouchers", label: "Mã ưu đãi", icon: "ticket" },
             { id: "reviews", label: "Đánh giá khách hàng", icon: "star", badge: (Array.isArray(reviews) ? reviews.filter(r => !r.reply).length : 0) || null },
             { id: "comments", label: "Hỏi đáp & Bình luận", icon: "message-square", badge: comments.filter(c => !c.reply).length || null },
+            { id: "support", label: "Hỗ trợ CSKH", icon: "headphones", badge: supportTickets.filter(t => t.status === "Mới").length || null },
             { id: "payments", label: "Thanh toán & QR", icon: "qr-code" },
             { id: "settings", label: "Cấu hình cửa hàng", icon: "settings" },
           ].map((item) => {
@@ -3386,6 +3400,7 @@ function AdminApp({ onLogout }) {
               {activeTab === "vouchers" && "Mã khuyến mãi & Voucher"}
               {activeTab === "reviews" && "Kiểm duyệt Nhận xét"}
               {activeTab === "comments" && "Hỏi đáp & Bình luận Sản phẩm"}
+              {activeTab === "support" && "Phiếu Hỗ trợ & Chuyển tiếp CSKH"}
               {activeTab === "payments" && "Thanh toán & Mã QR Napas 247"}
               {activeTab === "settings" && "Cấu hình Cửa hàng & Showrooms"}
             </h1>
@@ -3472,6 +3487,15 @@ function AdminApp({ onLogout }) {
 
           {activeTab === "customers" && (
             <CustomersPanel onViewOrders={openOrders} onError={(message) => showToast(message, "error")} />
+          )}
+
+          {activeTab === "support" && (
+            <SupportPanel
+              tickets={supportTickets}
+              onTicketsChanged={setSupportTickets}
+              onShowToast={showToast}
+              onViewOrders={openOrders}
+            />
           )}
 
           {activeTab === "orders" && (

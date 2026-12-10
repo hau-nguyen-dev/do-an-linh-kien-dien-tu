@@ -333,6 +333,21 @@ CREATE TABLE IF NOT EXISTS dia_chi_giao_hang (
 CREATE INDEX IF NOT EXISTS idx_dia_chi_nguoi_dung ON dia_chi_giao_hang(ma_nguoi_dung);
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS ho_tro_khach_hang (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ten_khach TEXT NOT NULL,
+    so_dien_thoai TEXT NOT NULL,
+    noi_dung TEXT NOT NULL,
+    lich_su_chat TEXT DEFAULT '[]',
+    trang_thai TEXT NOT NULL DEFAULT 'Mới',
+    ghi_chu_admin TEXT DEFAULT '',
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP,
+    ngay_cap_nhat DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ho_tro_trang_thai ON ho_tro_khach_hang(trang_thai);
+`);
+
 // Sửa dữ liệu cũ đúng một lần cho mỗi CSDL (PRAGMA user_version ghi lại bước đã chạy)
 const DATA_MIGRATIONS = [
   () => {
