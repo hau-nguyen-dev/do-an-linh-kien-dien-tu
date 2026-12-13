@@ -7,7 +7,9 @@ import {
   issueToken,
   requireCustomer,
 } from '../middleware/adminAuth.js';
-import { createLoginGuard } from '../middleware/failureLimiter.js';
+import { createFailureLimiter, createLoginGuard } from '../middleware/failureLimiter.js';
+import { issueEmailOtp, OtpError, verifyEmailOtp } from '../services/emailOtp.js';
+import { MailDeliveryError } from '../services/mailer.js';
 
 const router = Router();
 
@@ -19,21 +21,63 @@ const WEAK_PASSWORD_MESSAGE = 'Mật khẩu phải có ít nhất 8 ký tự.';
 const LOGIN_FAILED_MESSAGE = 'Số điện thoại hoặc mật khẩu không chính xác.';
 
 const loginGuard = createLoginGuard();
+const otpIpLimiter = createFailureLimiter({ maxFailures: 60, windowMs: 15 * 60_000 });
+const resetIpLimiter = createFailureLimiter({ maxFailures: 30, windowMs: 15 * 60_000 });
 
 const normalizePhone = (value) => String(value || '').replace(/[\s.\-]/g, '');
-const clean = (value, maxLength) => String(value || '').trim().slice(0, maxLength);
+const clean = (value, maxLength) => String(value ?? '').trim().slice(0, maxLength);
+const findUserByEmail = (email) => db.prepare('SELECT * FROM nguoi_dung WHERE LOWER(email) = LOWER(?)').get(email);
 
 function sessionResponse(userRow, extra = {}) {
   return { success: true, user: formatUser(userRow), token: issueToken(userRow.so_dien_thoai, 'customer'), ...extra };
 }
 
-// POST /api/auth/register
+function handleAuthError(res, err, fallbackMessage) {
+  if (err instanceof OtpError || err instanceof MailDeliveryError) {
+    return res.status(err.status || 400).json({
+      success: false,
+      message: err.message,
+      ...(err.retryAfterSec ? { retryAfterSec: err.retryAfterSec } : {}),
+    });
+  }
+  console.error('[Auth Error]', err);
+  return res.status(500).json({ success: false, message: fallbackMessage });
+}
+
+// POST /api/auth/send-otp - Gửi mã xác thực 6 số cho đăng ký tài khoản mới
+router.post('/send-otp', async (req, res) => {
+  try {
+    if (otpIpLimiter.isLocked(req.ip)) {
+      return res.status(429).json({ success: false, message: 'Bạn gửi quá nhiều yêu cầu mã xác thực. Vui lòng thử lại sau 15 phút.' });
+    }
+    const email = clean(req.body?.email, MAX_EMAIL_LENGTH);
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
+    }
+    if (findUserByEmail(email)) {
+      return res.status(409).json({ success: false, message: 'Email này đã được đăng ký cho một tài khoản khác.' });
+    }
+
+    otpIpLimiter.record(req.ip);
+    const meta = await issueEmailOtp({ email, purpose: 'register' });
+    res.json({
+      success: true,
+      message: 'Mã xác thực 6 số đã được gửi tới email của bạn.',
+      ...meta,
+    });
+  } catch (err) {
+    handleAuthError(res, err, 'Không thể gửi mã xác thực email.');
+  }
+});
+
+// POST /api/auth/register - Bắt buộc Email và mã OTP 6 số xác thực
 router.post('/register', (req, res) => {
   try {
-    const { fullName, name, password, email } = req.body || {};
+    const { fullName, name, password, email, emailOtp } = req.body || {};
     const phone = normalizePhone(req.body?.phone);
     const finalName = clean(fullName || name, MAX_NAME_LENGTH);
     const finalPassword = String(password || '');
+    const finalEmail = clean(email, MAX_EMAIL_LENGTH);
 
     if (!PHONE_PATTERN.test(phone)) {
       return res.status(400).json({ success: false, message: 'Số điện thoại không hợp lệ.' });
@@ -41,27 +85,30 @@ router.post('/register', (req, res) => {
     if (!finalName) {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập họ và tên.' });
     }
+    if (!finalEmail || !EMAIL_PATTERN.test(finalEmail)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
+    }
     if (!isValidNewPassword(finalPassword)) {
       return res.status(400).json({ success: false, message: WEAK_PASSWORD_MESSAGE });
-    }
-    const finalEmail = clean(email, MAX_EMAIL_LENGTH);
-    if (finalEmail && !EMAIL_PATTERN.test(finalEmail)) {
-      return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
     }
 
     if (db.prepare('SELECT 1 FROM nguoi_dung WHERE so_dien_thoai = ?').get(phone)) {
       return res.status(409).json({ success: false, message: 'Số điện thoại này đã được đăng ký. Vui lòng chuyển sang Đăng nhập!' });
     }
+    if (findUserByEmail(finalEmail)) {
+      return res.status(409).json({ success: false, message: 'Email này đã được đăng ký cho một tài khoản khác.' });
+    }
+
+    verifyEmailOtp({ email: finalEmail, purpose: 'register', code: emailOtp });
 
     const id = 'U' + Date.now();
-    db.prepare('INSERT INTO nguoi_dung (id, ho_ten, so_dien_thoai, mat_khau, email) VALUES (?, ?, ?, ?, ?)')
+    db.prepare('INSERT INTO nguoi_dung (id, ho_ten, so_dien_thoai, mat_khau, email, email_da_xac_thuc) VALUES (?, ?, ?, ?, ?, 1)')
       .run(id, finalName, phone, encodePassword(finalPassword), finalEmail);
 
     const created = db.prepare('SELECT * FROM nguoi_dung WHERE id = ?').get(id);
     res.status(201).json(sessionResponse(created, { message: 'Đăng ký tài khoản thành công!' }));
   } catch (err) {
-    console.error('[Auth Register Error]', err);
-    res.status(500).json({ success: false, message: 'Lỗi máy chủ khi đăng ký.' });
+    handleAuthError(res, err, 'Lỗi máy chủ khi đăng ký.');
   }
 });
 
@@ -97,11 +144,40 @@ router.post('/login', (req, res) => {
   }
 });
 
-// PUT /api/auth/profile - chỉ sửa được tài khoản của chính phiên đăng nhập; trường không gửi thì giữ nguyên.
-// Địa chỉ nhận hàng nằm ở /api/addresses
+// POST /api/auth/verify-email/send-otp - Gửi OTP xác thực email hiện tại hoặc email mới trong trang Tài khoản
+router.post('/verify-email/send-otp', requireCustomer, async (req, res) => {
+  try {
+    if (otpIpLimiter.isLocked(req.ip)) {
+      return res.status(429).json({ success: false, message: 'Bạn gửi quá nhiều yêu cầu mã xác thực. Vui lòng thử lại sau 15 phút.' });
+    }
+    const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(req.customer.sub);
+    if (!user) return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+
+    const targetEmail = clean(req.body?.email ?? user.email, MAX_EMAIL_LENGTH);
+    if (!targetEmail || !EMAIL_PATTERN.test(targetEmail)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
+    }
+
+    const owner = findUserByEmail(targetEmail);
+    if (owner && owner.id !== user.id) {
+      return res.status(409).json({ success: false, message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+    }
+    if (user.email_da_xac_thuc && (user.email || '').toLowerCase() === targetEmail.toLowerCase()) {
+      return res.status(400).json({ success: false, message: 'Email này đã được xác thực rồi.' });
+    }
+
+    otpIpLimiter.record(req.ip);
+    const meta = await issueEmailOtp({ email: targetEmail, purpose: 'verify_email' });
+    res.json({ success: true, message: 'Mã xác thực 6 số đã được gửi tới email của bạn.', ...meta });
+  } catch (err) {
+    handleAuthError(res, err, 'Không thể gửi mã xác thực email.');
+  }
+});
+
+// PUT /api/auth/profile - Đổi tên, mật khẩu, hoặc đổi/xác thực email qua OTP
 router.put('/profile', requireCustomer, (req, res) => {
   try {
-    const { fullName, email, password, currentPassword } = req.body || {};
+    const { fullName, email, emailOtp, password, currentPassword } = req.body || {};
     const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(req.customer.sub);
     if (!user) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản để cập nhật.' });
@@ -124,23 +200,116 @@ router.put('/profile', requireCustomer, (req, res) => {
     if (!finalName) {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập họ và tên.' });
     }
-    const finalEmail = email === undefined ? (user.email || '') : clean(email, MAX_EMAIL_LENGTH);
-    if (finalEmail && !EMAIL_PATTERN.test(finalEmail)) {
-      return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
+
+    let finalEmail = user.email || '';
+    let emailVerifiedFlag = user.email_da_xac_thuc ? 1 : 0;
+
+    if (email !== undefined) {
+      const candidateEmail = clean(email, MAX_EMAIL_LENGTH);
+      if (!candidateEmail) {
+        if (user.email_da_xac_thuc) {
+          return res.status(400).json({
+            success: false,
+            message: 'Tài khoản cần giữ Email đã xác thực để khôi phục mật khẩu. Bạn có thể đổi sang Email mới khác.',
+          });
+        }
+        finalEmail = '';
+        emailVerifiedFlag = 0;
+      } else {
+        if (!EMAIL_PATTERN.test(candidateEmail)) {
+          return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
+        }
+        const owner = findUserByEmail(candidateEmail);
+        if (owner && owner.id !== user.id) {
+          return res.status(409).json({ success: false, message: 'Email này đã được sử dụng bởi tài khoản khác.' });
+        }
+        const isSameEmail = (user.email || '').toLowerCase() === candidateEmail.toLowerCase();
+        if (!isSameEmail || !user.email_da_xac_thuc) {
+          verifyEmailOtp({ email: candidateEmail, purpose: 'verify_email', code: emailOtp });
+          finalEmail = candidateEmail;
+          emailVerifiedFlag = 1;
+        }
+      }
     }
 
-    db.prepare('UPDATE nguoi_dung SET ho_ten = ?, mat_khau = ?, email = ? WHERE id = ?')
-      .run(finalName, passwordColumn, finalEmail, user.id);
+    db.prepare('UPDATE nguoi_dung SET ho_ten = ?, mat_khau = ?, email = ?, email_da_xac_thuc = ? WHERE id = ?')
+      .run(finalName, passwordColumn, finalEmail, emailVerifiedFlag, user.id);
 
     const updated = db.prepare('SELECT * FROM nguoi_dung WHERE id = ?').get(user.id);
     res.json({ success: true, user: formatUser(updated), message: 'Cập nhật thông tin tài khoản thành công!' });
   } catch (err) {
-    console.error('[Auth Profile Error]', err);
-    res.status(500).json({ success: false, message: 'Lỗi cập nhật tài khoản.' });
+    handleAuthError(res, err, 'Lỗi cập nhật tài khoản.');
   }
 });
 
-// GET /api/auth/me - thông tin tài khoản đang đăng nhập (không còn tra theo số điện thoại bất kỳ)
+// POST /api/auth/forgot-password/send-otp - Gửi mã khôi phục mật khẩu tới email đã xác thực
+router.post('/forgot-password/send-otp', async (req, res) => {
+  try {
+    if (otpIpLimiter.isLocked(req.ip)) {
+      return res.status(429).json({ success: false, message: 'Bạn gửi quá nhiều yêu cầu. Vui lòng thử lại sau 15 phút.' });
+    }
+    const email = clean(req.body?.email, MAX_EMAIL_LENGTH);
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
+    }
+
+    otpIpLimiter.record(req.ip);
+    const user = findUserByEmail(email);
+    if (user && user.email_da_xac_thuc) {
+      await issueEmailOtp({ email, purpose: 'reset_password' });
+    }
+
+    // Trả thông báo trung tính để không lộ email nào đã đăng ký trên hệ thống
+    res.json({
+      success: true,
+      message: 'Nếu email đã được đăng ký và xác thực trên hệ thống, mã xác thực 6 số đã được gửi tới hộp thư của bạn.',
+      cooldownSec: 60,
+    });
+  } catch (err) {
+    handleAuthError(res, err, 'Không thể gửi mã đặt lại mật khẩu.');
+  }
+});
+
+// POST /api/auth/forgot-password/reset - Đặt lại mật khẩu mới bằng Email + OTP 6 số
+router.post('/forgot-password/reset', (req, res) => {
+  try {
+    if (resetIpLimiter.isLocked(req.ip)) {
+      return res.status(429).json({ success: false, message: 'Bạn thử đặt lại mật khẩu quá nhiều lần. Vui lòng thử lại sau 15 phút.' });
+    }
+    const email = clean(req.body?.email, MAX_EMAIL_LENGTH);
+    const otp = req.body?.otp;
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
+    }
+    if (!isValidNewPassword(newPassword)) {
+      return res.status(400).json({ success: false, message: WEAK_PASSWORD_MESSAGE });
+    }
+
+    resetIpLimiter.record(req.ip);
+    const user = findUserByEmail(email);
+    if (!user || !user.email_da_xac_thuc) {
+      return res.status(400).json({
+        success: false,
+        message: 'Mã xác thực không tồn tại hoặc đã hết hạn. Vui lòng gửi lại mã mới.',
+      });
+    }
+
+    verifyEmailOtp({ email, purpose: 'reset_password', code: otp });
+    db.prepare('UPDATE nguoi_dung SET mat_khau = ? WHERE id = ?').run(encodePassword(newPassword), user.id);
+    loginGuard.clear(req.ip, user.so_dien_thoai);
+
+    res.json({
+      success: true,
+      message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.',
+    });
+  } catch (err) {
+    handleAuthError(res, err, 'Không thể đặt lại mật khẩu.');
+  }
+});
+
+// GET /api/auth/me - thông tin tài khoản đang đăng nhập
 router.get('/me', requireCustomer, (req, res) => {
   const user = db.prepare('SELECT * FROM nguoi_dung WHERE so_dien_thoai = ?').get(req.customer.sub);
   if (!user) {

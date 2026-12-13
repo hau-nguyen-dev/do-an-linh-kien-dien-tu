@@ -287,6 +287,8 @@ try {
   if (addColumnIfMissing('ma_giam_gia', 'chi_khach_moi', 'INTEGER DEFAULT 0')) {
     db.exec("UPDATE ma_giam_gia SET chi_khach_moi = 1 WHERE ma_voucher = 'NETNEW'");
   }
+  addColumnIfMissing('banner', 'vi_tri', "TEXT DEFAULT 'promo'");
+  addColumnIfMissing('banner', 'thu_tu', 'INTEGER DEFAULT 0');
 } catch (e) {
   console.warn('[DB Migration Notice]', e.message);
 }
@@ -308,12 +310,30 @@ CREATE TABLE IF NOT EXISTS nguoi_dung (
     so_dien_thoai TEXT UNIQUE NOT NULL,
     mat_khau TEXT NOT NULL,
     email TEXT,
+    email_da_xac_thuc INTEGER NOT NULL DEFAULT 0,
     tinh_thanh TEXT DEFAULT 'Hà Nội',
     quan_huyen TEXT DEFAULT '',
     dia_chi TEXT DEFAULT '',
     hang_thanh_vien TEXT DEFAULT 'Hội viên Nét.',
     ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+`);
+addColumnIfMissing('nguoi_dung', 'email_da_xac_thuc', 'INTEGER DEFAULT 0');
+db.exec(`
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nguoi_dung_email_unique
+  ON nguoi_dung(LOWER(email)) WHERE email IS NOT NULL AND email != '';
+CREATE TABLE IF NOT EXISTS ma_otp_email (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL,
+    muc_dich TEXT NOT NULL,
+    ma_bam TEXT NOT NULL,
+    muoi TEXT NOT NULL,
+    so_lan_sai INTEGER NOT NULL DEFAULT 0,
+    het_han_luc INTEGER NOT NULL,
+    da_dung INTEGER NOT NULL DEFAULT 0,
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ma_otp_email_lookup ON ma_otp_email(email, muc_dich, da_dung);
 `);
 
 db.exec(`
@@ -331,6 +351,21 @@ CREATE TABLE IF NOT EXISTS dia_chi_giao_hang (
 CREATE INDEX IF NOT EXISTS idx_dia_chi_nguoi_dung ON dia_chi_giao_hang(ma_nguoi_dung);
 `);
 
+db.exec(`
+CREATE TABLE IF NOT EXISTS ho_tro_khach_hang (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ten_khach TEXT NOT NULL,
+    so_dien_thoai TEXT NOT NULL,
+    noi_dung TEXT NOT NULL,
+    lich_su_chat TEXT DEFAULT '[]',
+    trang_thai TEXT NOT NULL DEFAULT 'Mới',
+    ghi_chu_admin TEXT DEFAULT '',
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP,
+    ngay_cap_nhat DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_ho_tro_trang_thai ON ho_tro_khach_hang(trang_thai);
+`);
+
 // Sửa dữ liệu cũ đúng một lần cho mỗi CSDL (PRAGMA user_version ghi lại bước đã chạy)
 const DATA_MIGRATIONS = [
   () => {
@@ -339,6 +374,81 @@ const DATA_MIGRATIONS = [
     // Cửa hàng không còn trả góp
     db.exec("UPDATE san_pham SET huy_hieu = '' WHERE huy_hieu = 'TRẢ GÓP 0%'");
     db.exec("UPDATE cai_dat_cua_hang SET gia_tri = REPLACE(gia_tri, 'Trả góp 0% linh hoạt', 'Thanh toán COD hoặc quét mã QR') WHERE khoa = 'usps'");
+  },
+  () => {
+    // Chuyển Hero Banner đơn (trỏ nhầm #/product/p1) sang bộ 5 slide quảng cáo ngang
+    db.exec("UPDATE banner SET vi_tri = 'promo' WHERE id IN ('promo_tradein', 'promo_accessories')");
+    db.exec("DELETE FROM banner WHERE id = 'hero'");
+
+    const slides = [
+      {
+        id: 'hero_1',
+        the_phu: '01 / FLAGSHIP APPLE',
+        tieu_de: 'iPhone 17 Pro — Hiệu năng Pro, Thiết kế đỉnh cao',
+        mo_ta: 'Chip A19 Pro • Camera 48MP Pro • Chính hãng VN/A',
+        chu_tren_nut: 'Mua ngay',
+        lien_ket_nut: '#/product/apple-iphone-17-pro',
+        chu_gia: '33.490.000₫',
+        hinh_anh: 'src/assets/img/banners/slide-iphone-17-pro.png',
+        thu_tu: 1,
+      },
+      {
+        id: 'hero_2',
+        the_phu: '02 / GALAXY AI',
+        tieu_de: 'Galaxy S25 Ultra — Quyền năng AI & Camera 200MP',
+        mo_ta: 'Bút S Pen tích hợp • Giao nhanh 2h',
+        chu_tren_nut: 'Mua ngay',
+        lien_ket_nut: '#/product/samsung-galaxy-s25-ultra',
+        chu_gia: '28.990.000₫',
+        hinh_anh: 'src/assets/img/banners/slide-galaxy-s25-ultra.png',
+        thu_tu: 2,
+      },
+      {
+        id: 'hero_3',
+        the_phu: '03 / MACBOOK M4',
+        tieu_de: 'MacBook Air 13 M4 — Siêu mỏng nhẹ, Pin đến 18 giờ',
+        mo_ta: 'Sẵn hàng giao ngay • Bảo hành 12 tháng',
+        chu_tren_nut: 'Khám phá ngay',
+        lien_ket_nut: '#/product/apple-macbook-air-13-m4',
+        chu_gia: '24.990.000₫',
+        hinh_anh: 'src/assets/img/banners/slide-macbook-air-m4.png',
+        thu_tu: 3,
+      },
+      {
+        id: 'hero_4',
+        the_phu: '04 / ÂM THANH HI-RES',
+        tieu_de: 'Sony WH-1000XM6 — Chống ồn chủ động đỉnh cao',
+        mo_ta: 'Âm thanh Hi-Res • Tặng hộp đựng cao cấp',
+        chu_tren_nut: 'Mua ngay',
+        lien_ket_nut: '#/product/sony-wh-1000xm6',
+        chu_gia: '9.990.000₫',
+        hinh_anh: 'src/assets/img/banners/slide-sony-wh1000xm6.png',
+        thu_tu: 4,
+      },
+      {
+        id: 'hero_5',
+        the_phu: '05 / PHỤ KIỆN CHÍNH HÃNG',
+        tieu_de: 'Phụ Kiện Sạc Nhanh, Pin Dự Phòng & AirTag',
+        mo_ta: 'Giảm thêm khi nhập mã NETNEW',
+        chu_tren_nut: 'Xem ngay',
+        lien_ket_nut: '#/category/accessories',
+        chu_gia: 'Từ 450.000₫',
+        hinh_anh: 'src/assets/img/banners/slide-accessories.png',
+        thu_tu: 5,
+      },
+    ];
+
+    const insertSlide = db.prepare(`
+      INSERT OR IGNORE INTO banner (
+        id, the_phu, tieu_de, mo_ta, chu_tren_nut, lien_ket_nut, chu_gia, hinh_anh, dang_hien_thi, vi_tri, thu_tu
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'hero_slide', ?)
+    `);
+    for (const s of slides) {
+      insertSlide.run(
+        s.id, s.the_phu, s.tieu_de, s.mo_ta, s.chu_tren_nut,
+        s.lien_ket_nut, s.chu_gia, s.hinh_anh, s.thu_tu
+      );
+    }
   },
 ];
 
@@ -358,6 +468,7 @@ export function formatUser(row) {
     fullName: row.ho_ten,
     phone: row.so_dien_thoai,
     email: row.email || '',
+    emailVerified: Boolean(row.email_da_xac_thuc),
     tier: row.hang_thanh_vien || 'Hội viên Nét.',
     createdAt: row.ngay_tao,
   };

@@ -133,7 +133,8 @@ export function requireAdmin(req, res, next) {
 
 // Cac thao tac ghi cong khai (khach hang dung) - moi thao tac ghi khac deu can quyen admin.
 const PUBLIC_WRITES = [
-  ['POST', /^\/api\/auth\/(register|login)$/],
+  ['POST', /^\/api\/auth\/(register|login|send-otp|verify-email\/send-otp)$/],
+  ['POST', /^\/api\/auth\/forgot-password\/(send-otp|reset)$/],
   ['PUT', /^\/api\/auth\/profile$/],
   ['POST', /^\/api\/addresses$/], // route tự kiểm tra khách là chủ địa chỉ
   ['PUT', /^\/api\/addresses\/\d+$/],
@@ -144,6 +145,7 @@ const PUBLIC_WRITES = [
   ['POST', /^\/api\/products\/[^/]+\/reviews$/],
   ['POST', /^\/api\/vouchers\/validate$/],
   ['POST', /^\/api\/admin\/login$/],
+  ['POST', /^\/api\/support\/(chat|tickets)$/], // chatbot CSKH & gửi phiếu hỗ trợ công khai (chống spam tại route)
   ['POST', /^\/api\/payment\/payos-webhook$/], // payOS gọi vào, được bảo vệ bằng chữ ký HMAC
 ];
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);

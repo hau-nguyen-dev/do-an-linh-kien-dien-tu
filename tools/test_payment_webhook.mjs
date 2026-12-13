@@ -26,6 +26,37 @@ const ADMIN = { username: 'testadmin', password: 'Matkhau-Test-123' };
 let server;
 let tmpDir;
 let adminToken;
+const otpLog = new Map();
+
+function watchOtpStdout(proc) {
+  let buf = '';
+  proc.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const m = line.match(/\[Email OTP\] Mã xác thực \([^)]+\) cho ([^\s:]+): (\d{6})/);
+      if (m) otpLog.set(m[1].toLowerCase(), m[2]);
+    }
+  });
+}
+
+async function readOtpFor(email) {
+  const key = email.toLowerCase();
+  for (let i = 0; i < 20; i += 1) {
+    if (otpLog.has(key)) return otpLog.get(key);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`Không thấy mã OTP cho ${email}`);
+}
+
+async function register(phone, name = 'Khach A', password = 'matkhau-dai-1') {
+  const email = `pw.${phone}@example.com`;
+  const otpRes = await call('POST', '/auth/send-otp', { body: { email } });
+  assert.equal(otpRes.status, 200, JSON.stringify(otpRes.data));
+  const emailOtp = await readOtpFor(email);
+  return call('POST', '/auth/register', { body: { phone, fullName: name, email, emailOtp, password } });
+}
 
 async function call(method, url, { body, headers = {}, token } = {}) {
   const res = await fetch(BASE + url, {
@@ -66,7 +97,7 @@ async function createVietQrOrder(quantity = 1, overrides = {}) {
   const total = p1Price * quantity;
   phoneCounter += 1;
   const phone = `09100000${String(phoneCounter).padStart(2, '0')}`;
-  const reg = await call('POST', '/auth/register', { body: { phone, fullName: 'Khach Test', password: 'abc12345' } });
+  const reg = await register(phone, 'Khach Test', 'abc12345');
   assert.equal(reg.status, 201, JSON.stringify(reg.data));
   const res = await call('POST', '/orders', {
     token: reg.data.token,
@@ -114,6 +145,9 @@ before(async () => {
       ...process.env,
       ...PAYOS_KEYS,
       PAYOS_API_BASE: `http://127.0.0.1:${PAYOS_PORT}`,
+      SMTP_USER: '',
+      SMTP_PASS: '',
+      RESEND_API_KEY: '',
       PUBLIC_BASE_URL: 'https://shop.test',
       PORT: String(PORT),
       DB_PATH: path.join(tmpDir, 'test.sqlite'),
@@ -121,8 +155,9 @@ before(async () => {
       ADMIN_PASSWORD: ADMIN.password,
       ADMIN_TOKEN_SECRET: 'test-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  watchOtpStdout(server);
   for (let i = 0; i < 50; i += 1) {
     try { if ((await fetch(`${BASE}/health`)).ok) break; } catch { /* server chưa sẵn sàng */ }
     await new Promise((r) => setTimeout(r, 200));
@@ -192,14 +227,14 @@ test('xác nhận thủ công: cần admin, đánh dấu đã thanh toán', asyn
 
 test('đơn hàng: từ chối giá thấp hơn bảng giá, tổng tiền sai và bỏ qua trạng thái do khách gửi', async () => {
   await loadProduct();
-  const reg99 = await call('POST', '/auth/register', { body: { phone: '0910000099', fullName: 'Khach Test', password: 'abc12345' } });
+  const reg99 = await register('0910000099', 'Khach Test', 'abc12345');
   const cheat = await call('POST', '/orders', { token: reg99.data.token, body: {
     phone: '0910000099', ...ADDRESS, paymentMethod: 'vietqr', total: 1, subtotal: 1,
     items: [{ ...productItem, price: 1, quantity: 1 }],
   } });
   assert.equal(cheat.status, 400);
 
-  const reg98 = await call('POST', '/auth/register', { body: { phone: '0910000098', fullName: 'Khach Test', password: 'abc12345' } });
+  const reg98 = await register('0910000098', 'Khach Test', 'abc12345');
   const wrongTotal = await call('POST', '/orders', { token: reg98.data.token, body: {
     phone: '0910000098', ...ADDRESS, paymentMethod: 'vietqr', total: 1, subtotal: p1Price,
     items: [{ ...productItem, price: p1Price, quantity: 1 }],
@@ -220,9 +255,6 @@ test('đọc chi tiết đơn cần đúng số điện thoại hoặc quyền a
   await call('PUT', '/settings', { token: adminToken, body: { bank_account_no: '111111111', hotline: '1900' } });
   assert.equal((await call('GET', '/payment/config')).data.accountNo, '0123456789');
 });
-
-const register = (phone, name = 'Khach A', password = 'matkhau-dai-1') =>
-  call('POST', '/auth/register', { body: { phone, fullName: name, password } });
 
 test('khách hàng: mật khẩu được băm, từ chối mật khẩu yếu, nâng cấp mật khẩu cũ khi đăng nhập', async () => {
   const reg = await register('0920000001');
@@ -488,8 +520,9 @@ test('không cấu hình payOS: payosEnabled=false và webhook trả 503 (luồn
       PORT: String(port), DB_PATH: path.join(dir, 'test.sqlite'),
       ADMIN_USERNAME: ADMIN.username, ADMIN_PASSWORD: ADMIN.password, ADMIN_TOKEN_SECRET: 'test-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  watchOtpStdout(server);
   try {
     const base = `http://127.0.0.1:${port}/api`;
     for (let i = 0; i < 50; i += 1) {

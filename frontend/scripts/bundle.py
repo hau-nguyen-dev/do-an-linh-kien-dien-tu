@@ -75,8 +75,10 @@ def generate_bundle():
     services_payment = read_src('services/paymentService.js')
     services_auth = read_src('services/authService.js')
     services_address = read_src('services/addressService.js')
+    services_support = read_src('services/supportService.js')
 
     comp_icon = read_src('components/Icon.jsx')
+    comp_hero_slider = read_src('components/HeroBannerSlider.jsx')
     comp_header = read_src('components/Header.jsx')
     comp_footer = read_src('components/Footer.jsx')
     comp_cart = read_src('components/CartDrawer.jsx')
@@ -91,6 +93,7 @@ def generate_bundle():
     comp_login_prompt = read_src('components/LoginPrompt.jsx')
     comp_address_form = read_src('components/AddressFormModal.jsx')
     comp_checkout_address = read_src('components/CheckoutAddress.jsx')
+    comp_support_chat = read_src('components/SupportChatWidget.jsx')
 
     page_home = read_src('pages/HomePage.jsx')
     page_pdp = read_src('pages/ProductDetailPage.jsx')
@@ -216,6 +219,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 
 {services_address}
 
+{services_support}
+
 {services_voucher}
 
 {services_review}
@@ -224,6 +229,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 // 4. COMPONENTS
 // =========================================================================
 {comp_icon}
+
+{comp_hero_slider}
 
 {comp_toast}
 
@@ -251,6 +258,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {comp_address_form}
 
 {comp_checkout_address}
+
+{comp_support_chat}
 
 // =========================================================================
 // 5. PAGES

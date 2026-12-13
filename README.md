@@ -1,198 +1,277 @@
-# nét. Tech Store — Hệ Thống Thương Mại Bán Linh Kiện Điện Tử
+# nét. Tech Store — Hệ Thống Thương Mại Điện Tử Bán Thiết Bị Công Nghệ
 
 > **Đồ án học phần**: Các chủ đề nâng cao về hệ thống kinh doanh điện tử  
 > **Lớp**: KHD5 — Học kỳ I, Năm học 2026 - 2027  
-> **Khoa**: Kỹ thuật và Công nghệ — Đại học Huế (HUET)  
+> **Trường**: Kỹ thuật và Công nghệ — Đại học Huế (HUET)  
 > **Giảng viên hướng dẫn**: Thầy Phạm Trung Đức  
-> **Nhóm thực hiện**: Nhóm 4 thành viên  
+> **Nhóm thực hiện**: Nhóm 5 - Nguyễn Thanh Hậu, Nguyễn Trần Hoài Vĩ, Trần Hữu Khánh Hưng
 
 ---
 
-## ⚠️ 1. Quy Tắc Quan Trọng Về Đường Dẫn Thư Mục (Folder Path Rules)
+## ✨ 1. Tính Năng Chính
+
+**Trang bán hàng (`index.html`)**
+* Banner slide trang chủ; 6 danh mục (điện thoại, laptop, máy tính bảng, âm thanh, đồng hồ, phụ kiện) với 31 sản phẩm mẫu có phiên bản và tồn kho.
+* Tìm kiếm không phân biệt dấu tiếng Việt, xem nhanh, giỏ hàng, danh sách yêu thích.
+* Đăng ký tài khoản có mã OTP gửi qua email, đăng nhập, quên mật khẩu, đổi email trong hồ sơ.
+* Sổ địa chỉ nhận hàng (nhiều địa chỉ, có mặc định), tự điền lúc thanh toán.
+* Đặt hàng COD hoặc chuyển khoản QR, mã giảm giá, giao tiêu chuẩn (miễn phí) hoặc giao nhanh (30.000₫).
+* Lịch sử đơn hàng, hủy đơn chưa xử lý, đánh giá và bình luận sản phẩm.
+* Chatbot chăm sóc khách hàng **nét. Care** (trả lời theo luật): tư vấn và so sánh sản phẩm, gợi ý mã giảm giá, chính sách, tra đơn, gửi phiếu hỗ trợ.
+
+**Trang quản trị (`admin.html`)**
+* Tổng quan và báo cáo doanh thu, cảnh báo tồn kho, xuất Excel.
+* Quản lý đơn hàng, khách hàng, sản phẩm, banner, mã ưu đãi.
+* Trả lời đánh giá, bình luận và phiếu hỗ trợ.
+* Cấu hình thanh toán QR và thông tin cửa hàng.
+
+**Công nghệ sử dụng**
+
+| Phần | Công nghệ |
+| :--- | :--- |
+| Backend | Node.js (≥ 22.5), Express 5, ES modules |
+| Cơ sở dữ liệu | SQLite qua `node:sqlite` có sẵn trong Node.js |
+| Giao diện | React 18, Tailwind CSS, Babel chạy trên trình duyệt (tải từ CDN), Quill cho trang quản trị |
+| Đóng gói giao diện | Script Python gộp `frontend/src` thành `index.html` và `admin.html` |
+| Bảo mật | Token ký HMAC, mật khẩu băm scrypt, giới hạn đăng nhập sai |
+| Triển khai | Docker, Fly.io |
+
+> ⚠️ Giao diện tải React, Babel, Tailwind và font từ CDN nên **máy chạy demo cần có mạng**.
+
+---
+
+## 🛠 2. Cài Đặt Môi Trường
+
+### Node.js (bắt buộc)
+1. Tải **Node.js 24 LTS** (tối thiểu `22.13`) tại [https://nodejs.org/](https://nodejs.org/) và cài mặc định (nhớ chọn *"Add to PATH"*).
+   * ⚠️ Backend dùng `node:sqlite` tích hợp sẵn, **không chạy được trên Node 18 hoặc 20**.
+2. Kiểm tra trong PowerShell hoặc Command Prompt:
+   ```bash
+   node -v
+   npm -v
+   ```
+
+### Python 3 (chỉ cần khi sửa giao diện)
+Dùng để đóng gói lại `index.html` và `admin.html` (xem mục 7).
+
+### Git và VS Code
+* Git: [https://git-scm.com/](https://git-scm.com/)
+* VS Code: [https://code.visualstudio.com/](https://code.visualstudio.com/), nên cài thêm `SQLite Viewer` và `Tailwind CSS IntelliSense`.
+
+---
+
+## ⚠️ 3. Quy Tắc Quan Trọng Về Đường Dẫn Thư Mục
 
 Khi tải hoặc sao chép dự án về máy tính của từng thành viên, **bắt buộc tuân thủ quy tắc sau**:
 * ✅ **Đường dẫn chuẩn (KHÔNG dấu tiếng Việt, KHÔNG khoảng trắng)**:
   * Ví dụ chuẩn: `D:\projects\net-tech-store` hoặc `C:\workspace\net-tech-store` hoặc `D:\KHD5\net-tech-store`
 * ❌ **Tránh đặt đường dẫn có dấu tiếng Việt hoặc dấu cách**:
   * Ví dụ lỗi: `D:\Đồ Án Nhóm 4\net-tech-store` hoặc `C:\Users\Nguyễn Văn A\Desktop\đồ án\...`
-  * *Lý do*: Đường dẫn có dấu tiếng Việt sẽ khiến trình thông dịch Node.js và hệ cơ sở dữ liệu SQLite gặp lỗi không tìm thấy file (`ENOENT` hoặc lỗi mã hóa Unicode đường dẫn).
-* 💡 **Đường dẫn trong dự án là đường dẫn tương đối (`%~dp0`)**:
-  * Các file khởi chạy `.bat` tự động nhận diện thư mục hiện tại của dự án trên máy của bạn, dù bạn để ở ổ đĩa `C:`, `D:` hay `E:` đều hoạt động chính xác mà không cần sửa code.
+  * *Lý do*: Đường dẫn có dấu tiếng Việt có thể khiến Node.js và SQLite gặp lỗi không tìm thấy file (`ENOENT` hoặc lỗi mã hóa Unicode đường dẫn).
+* 💡 Các file khởi chạy `.bat` dùng đường dẫn tương đối (`%~dp0`) nên để dự án ở ổ `C:`, `D:` hay `E:` đều chạy được mà không cần sửa code.
 
 ---
 
-## 🛠 2. Hướng Dẫn Cài Đặt Môi Trường Cho Thành Viên (Từ A - Z)
+## 📥 4. Tải Và Cài Đặt Dự Án
 
-### Bước 1: Cài đặt Node.js (Bắt buộc cho Backend)
-1. Truy cập trang chủ chính thức: [https://nodejs.org/](https://nodejs.org/)
-2. Tải phiên bản **Node.js 24 LTS (hoặc bản từ `22.13` trở lên)** dành cho hệ điều hành của bạn.
-   * ⚠️ *Lưu ý quan trọng*: Backend sử dụng `node:sqlite` tích hợp sẵn của Node.js. **Không dùng Node 18 hoặc 20** vì sẽ báo lỗi thiếu module `node:sqlite`. (Thư mục `tools/node-v26.12.1-win-x64` được loại trừ khỏi GitHub nên máy thành viên mới cần tự cài Node.js).
-3. Chạy file cài đặt vừa tải về, bấm **Next** liên tục (giữ nguyên cài đặt mặc định, đảm bảo mục *"Add to PATH"* được chọn).
-4. Kiểm tra cài đặt thành công: Mở **Command Prompt (cmd)** hoặc **PowerShell** và gõ:
-   ```bash
-   node -v
-   npm -v
-   ```
-   *(Nếu hiển thị số phiên bản như `v24.x.x` hoặc `v22.13+` và `10.x.x` là đã thành công).*
-
-### Bước 2: Cài đặt Git & Trình soạn thảo VS Code
-* **Git**: Tải tại [https://git-scm.com/](https://git-scm.com/) và cài đặt mặc định để clone/push mã nguồn.
-* **VS Code**: Tải tại [https://code.visualstudio.com/](https://code.visualstudio.com/) để chỉnh sửa code.
-* **Extension khuyên dùng trên VS Code**:
-  * `SQLite Viewer` (của Florian Klampfer): Giúp mở và xem trực quan các bảng dữ liệu trong file `backend/database.sqlite` trực tiếp trên VS Code mà không cần cài phần mềm ngoài.
-  * `Tailwind CSS IntelliSense`: Hỗ trợ gợi ý class giao diện.
-
----
-
-## 📥 3. Hướng Dẫn Tải (Clone) Và Cài Đặt Dự Án
-
-### Bước 1: Mở Terminal tại thư mục bạn muốn lưu dự án
-Mở PowerShell hoặc Command Prompt tại thư mục làm việc (ví dụ `D:\projects`, không dấu tiếng Việt, không khoảng trắng), sau đó chạy:
 ```bash
 git clone https://github.com/hau-nguyen-dev/do-an-linh-kien-dien-tu.git
 cd do-an-linh-kien-dien-tu
-```
-
-### Bước 2: Cài đặt thư viện dependencies cho Backend
-Tại thư mục gốc của dự án, di chuyển vào thư mục `backend` và cài đặt các gói cần thiết:
-```bash
 cd backend
 npm install
 cd ..
 ```
-*(Lệnh này sẽ tự động tải `express` và `cors` vào thư mục `backend/node_modules/`. Cơ sở dữ liệu SQLite dùng sẵn `node:sqlite` tích hợp trong Node.js nên không cần cài thêm `better-sqlite3`).*
 
----
+Sau đó tạo file cấu hình: sao chép `backend/.env.example` thành `backend/.env` và điền tối thiểu:
 
-## 🚀 4. Hướng Dẫn Khởi Chạy Hệ Thống
+| Biến | Ý nghĩa |
+| :--- | :--- |
+| `ADMIN_USERNAME` | Tên đăng nhập quản trị |
+| `ADMIN_PASSWORD` | Mật khẩu quản trị, từ 8 ký tự |
+| `ADMIN_TOKEN_SECRET` | Chuỗi ngẫu nhiên dài để ký phiên đăng nhập |
 
-Dự án đã được tích hợp sẵn 3 tệp batch thông minh:
-
-### Cách 1: Khởi chạy nhanh bằng nhấp đúp chuột (Khuyến nghị trên Windows)
-1. **Khởi động Backend (Máy chủ API & Database)**:
-   * Nhấp đúp vào file [`start_backend.bat`](start_backend.bat).
-   * Cửa sổ dòng lệnh sẽ tự động kiểm tra Node.js và khởi động server tại cổng `5000`.
-   * *Thông báo thành công*: `[Database SQLite] Da ket noi thanh cong: database.sqlite` và `Backend Server dang chay tai: http://localhost:5000`.
-   * ⚠️ *Lưu ý*: Giữ nguyên cửa sổ đen này không tắt để Backend liên tục hoạt động.
-2. **Khởi động Storefront (Trang mua sắm khách hàng)**:
-   * Nhấp đúp vào file [`start_frontend.bat`](start_frontend.bat) (hoặc truy cập `http://localhost:5000/index.html`).
-   * Trình duyệt mặc định sẽ tự động mở trang web bán hàng (`frontend/index.html`).
-3. **Khởi động Admin (Trang quản trị cửa hàng nét. Store Manager)**:
-   * Nhấp đúp vào file [`start_admin.bat`](start_admin.bat) (hoặc truy cập `http://localhost:5000/admin.html`).
-   * Trình duyệt sẽ mở trang quản trị (`frontend/admin.html`), kết nối trực tiếp với database SQLite port 5000.
-
-### Cách 2: Khởi chạy bằng dòng lệnh Terminal (Dành cho lập trình viên)
+Tạo chuỗi ngẫu nhiên:
 ```bash
-# Terminal 1: Chạy Backend
-cd backend
-npm start
-
-# Sau khi Backend chạy tại cổng 5000, mở trình duyệt vào:
-# - Storefront: http://localhost:5000/index.html (hoặc mở trực tiếp frontend/index.html)
-# - Admin:      http://localhost:5000/admin.html (hoặc mở trực tiếp frontend/admin.html)
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
+Tài khoản quản trị chỉ được tạo tự động khi CSDL **chưa có** tài khoản nào. **Không** commit file `.env`.
+
 ---
 
-## 🗄 5. Cấu Trúc Thư Mục & Quản Lý Cơ Sở Dữ Liệu SQLite
+## 🚀 5. Khởi Chạy
+
+### Cách 1: Nhấp đúp file `.bat` (Windows)
+1. [`start_backend.bat`](start_backend.bat): chạy server cổng `5000`. Giữ cửa sổ này mở.
+2. [`start_frontend.bat`](start_frontend.bat): mở trang bán hàng.
+3. [`start_admin.bat`](start_admin.bat): mở trang quản trị.
+
+### Cách 2: Dòng lệnh
+```bash
+cd backend
+npm start
+```
+Rồi mở:
+* Trang bán hàng: <http://localhost:5000/index.html>
+* Trang quản trị: <http://localhost:5000/admin.html>
+
+Khi khởi động, server in thêm địa chỉ LAN để mở thử trên điện thoại cùng mạng.
+
+### Mã OTP khi chạy trên máy cá nhân
+Nếu chưa cấu hình email, mã OTP **in ra cửa sổ terminal của backend**. Muốn gửi email thật, điền một trong hai cách trong `backend/.env`:
+* Gmail SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (mật khẩu ứng dụng 16 ký tự).
+* Resend: `RESEND_API_KEY`.
+
+Mã gồm 6 chữ số, hiệu lực 10 phút, tối đa 5 lần nhập sai, chờ 60 giây trước khi gửi lại.
+
+---
+
+## 🗄 6. Cấu Trúc Thư Mục Và Cơ Sở Dữ Liệu
 
 ```text
 ├── backend/
-│   ├── config/
-│   │   └── db.js               # Kết nối SQLite & Hàm định dạng chuẩn hóa đơn hàng
-│   ├── routes/                 # Các API Endpoint (auth, products, orders, settings...)
-│   ├── database.sqlite         # File CSDL SQLite thực tế (10 bảng dữ liệu)
-│   ├── init_db.js              # Script reset CSDL về dữ liệu mẫu (có sao lưu bản cũ)
-│   ├── seed.sqlite             # CSDL mẫu: cấu trúc bảng, sản phẩm, danh mục, voucher
-│   ├── server.js               # File máy chủ chính Express.js
-│   └── package.json            # Khai báo thư viện Backend
+│   ├── server.js            # Máy chủ Express, phục vụ cả API và giao diện
+│   ├── routes/              # API: products, orders, auth, addresses, payment, support, admin...
+│   ├── services/            # Nghiệp vụ: giá đơn, tồn kho, voucher, OTP, email, payOS, chatbot, báo cáo
+│   ├── middleware/          # Phân quyền admin/khách, giới hạn đăng nhập sai
+│   ├── config/              # Kết nối SQLite, nâng cấp CSDL, biến môi trường, tỉnh thành
+│   ├── catalog/             # Dữ liệu sản phẩm mẫu và lệnh nhập
+│   ├── init_db.js           # Đưa CSDL về dữ liệu mẫu (có sao lưu bản cũ)
+│   └── seed.sqlite          # CSDL mẫu sạch
 ├── frontend/
-│   ├── admin.html              # Phân hệ Quản trị nét. Store Manager độc lập
-│   ├── index.html              # Phân hệ Bán hàng Storefront Client
-│   ├── scripts/                # Script build và đóng gói
-│   └── src/                    # Mã nguồn React Component & Pages
-├── tools/                      # Công cụ kiểm thử và tài nguyên phát triển
-├── Bao_Cao_Do_An_Dai_Hoc_Hue.docx # Báo cáo Word chuẩn phôi Đại học Huế (22 trang chính văn)
-├── Slide_Thuyet_Trinh.pptx     # 19 slide thuyết trình PowerPoint
-├── start_backend.bat           # File khởi chạy nhanh Backend
-├── start_frontend.bat          # File mở nhanh Storefront
-├── start_admin.bat             # File mở nhanh Admin Manager
-└── .gitignore                  # File loại trừ file rác & thư viện nặng khi đẩy lên Git
+│   ├── index.html           # Trang bán hàng (file đã đóng gói)
+│   ├── admin.html           # Trang quản trị (file đã đóng gói)
+│   ├── scripts/             # bundle.py, build_admin.py
+│   └── src/                 # Mã nguồn: components, pages, services, utils, admin, data
+├── tools/                   # Kiểm thử, dữ liệu demo, công cụ phụ
+├── Dockerfile, fly.toml     # Cấu hình triển khai
+└── start_*.bat              # File khởi chạy nhanh
 ```
 
-### Cách Reset lại Cơ sở dữ liệu về ban đầu (Khi cần)
-Nếu trong quá trình test dữ liệu bị lỗi hoặc muốn xóa sạch các đơn hàng thử nghiệm để trở về trạng thái gốc:
+### Cơ sở dữ liệu
+* Mặc định là `backend/database.sqlite`, đổi bằng biến `DB_PATH` trong `backend/.env`. File chưa tồn tại thì server tự tạo từ `seed.sqlite`.
+* Gồm 15 bảng (sản phẩm, đơn hàng, người dùng, địa chỉ, mã giảm giá, đánh giá, bình luận, banner, mã OTP, phiếu hỗ trợ...).
+* Server báo lỗi "không đúng cấu trúc" nếu file CSDL thuộc phiên bản quá cũ. Khi đó chạy lệnh reset bên dưới.
+
+### Reset về dữ liệu mẫu
+Dừng server, rồi chạy ở thư mục gốc:
 ```bash
 npm run db:init
 ```
-Hãy dừng server trước khi chạy. Lệnh này đổi tên CSDL đang dùng (theo `DB_PATH` trong `backend/.env`) thành bản sao lưu `*.truoc-reset-<thời gian>.sqlite`, rồi chép lại dữ liệu mẫu từ `backend/seed.sqlite`.
+CSDL đang dùng được đổi tên thành `*.truoc-reset-<thời gian>.sqlite`, sau đó chép lại từ `seed.sqlite`.
 
----
-
-## 🌿 6. Quy Trình Phối Hợp Làm Việc Nhóm Bằng Git (Git Team Workflow)
-
-Để 4 thành viên cùng code mà **không bị xung đột (conflict)**:
-
-1. **Trước khi bắt đầu code**: Luôn lấy code mới nhất về máy:
-   ```bash
-   git pull origin main
-   ```
-2. **Tạo nhánh riêng khi làm tính năng mới**:
-   ```bash
-   # Ví dụ bạn làm chức năng bộ lọc sản phẩm:
-   git checkout -b feature/filter-products
-   ```
-3. **Lưu lại các thay đổi sau khi code xong**:
-   ```bash
-   git status                         # Xem các file vừa sửa
-   git add .                          # Thêm các file đã sửa
-   git commit -m "feat: mo ta ngan gon ve chuc nang vua sua"
-   git push origin feature/filter-products
-   ```
-4. **Tạo Pull Request trên GitHub**:
-   * Truy cập GitHub Repository của nhóm, bấm vào thông báo **"Compare & pull request"**.
-   * Nhóm trưởng duyệt và bấm **"Merge pull request"** để gộp code vào nhánh `main`.
-   * Các bạn còn lại chỉ cần gõ `git checkout main && git pull` là có code mới nhất.
-
----
-
-## 💳 8. Thanh Toán Chuyển Khoản QR & Đăng Nhập Admin
-
-### Cấu hình lần đầu
-1. Sao chép `backend/.env.example` thành `backend/.env` rồi điền `ADMIN_USERNAME`, `ADMIN_PASSWORD` (≥ 8 ký tự), `ADMIN_TOKEN_SECRET` (chuỗi ngẫu nhiên dài).
-2. Chạy backend (`start_backend.bat`). Lần đầu server tự tạo tài khoản admin từ `.env`.
-3. Mở `frontend/admin.html` (hoặc `http://localhost:5000/admin.html`) → đăng nhập → tab **Thanh toán & QR**, chọn **một trong hai** cách:
-   * **Nhập thủ công:** mã ngân hàng VietQR (`SHB`, `MB`, `VCB`...), số tài khoản, tên chủ tài khoản HOA không dấu. Cửa hàng tự tạo mã QR đã điền sẵn số tiền và nội dung cho từng đơn.
-   * **Tải ảnh mã QR:** chọn ảnh QR chụp từ app ngân hàng (PNG/JPEG/WebP, dưới 1,5MB). Khách quét ảnh này rồi nhập đúng số tiền và nội dung hiển thị bên cạnh.
-   * Quét thử mã xem trước bằng app ngân hàng để chắc đúng chủ tài khoản.
-4. Khi khách chuyển khoản, kiểm tra sao kê ngân hàng rồi bấm **Xác nhận đã nhận tiền** ở mục "Đơn chờ thanh toán". Trang của khách tự chuyển sang "Đã nhận thanh toán".
-5. Đổi mật khẩu admin ngay trong tab (mục 4).
-
-### Kiểm thử
+### Dữ liệu demo cho buổi thuyết trình
 ```bash
-npm test     # chạy tools/test_payment_webhook.mjs trên bản sao CSDL tạm, cần Node ≥ 22.5
+node tools/seed_demo_orders.mjs            # tạo khách và đơn hàng mẫu trong 11 tháng gần nhất
+node tools/seed_demo_orders.mjs --remove   # gỡ dữ liệu mẫu
+```
+Ngày của đơn mẫu tính theo ngày chạy, nên chạy lại vào sáng ngày demo. Script tự sao lưu CSDL trước khi sửa.
+
+### Nhập lại danh mục sản phẩm
+```bash
+npm run catalog:import -- backend/database.sqlite    # chỉ thêm sản phẩm chưa có
+npm run catalog:images                               # vẽ lại ảnh sản phẩm SVG
+```
+Lệnh nhập **không đọc `backend/.env`**: nếu bạn dùng `DB_PATH` khác, hãy truyền đúng đường dẫn đó.
+
+---
+
+## 🎨 7. Sửa Giao Diện
+
+Trang web chạy từ hai file đã đóng gói, **không đọc trực tiếp `frontend/src`**. Sau khi sửa mã nguồn, chạy ở thư mục gốc:
+
+```bash
+npm run bundle              # đóng gói cả hai trang
+npm run bundle:storefront   # chỉ trang bán hàng
+npm run bundle:admin        # chỉ trang quản trị
 ```
 
-### Deploy lên Fly.io
-Cần cài `flyctl` (<https://fly.io/docs/flyctl/install/>) và có tài khoản Fly.io. `backend/seed.sqlite` là CSDL mẫu sạch (không có dữ liệu khách); lần chạy đầu server tự dựng CSDL thật từ file này vào volume `/data`.
+* **Không sửa thẳng `index.html` hoặc `admin.html`**: lần đóng gói sau sẽ ghi đè.
+* Phần lớn mã trang quản trị nằm trong `frontend/scripts/build_admin.py`; một số màn hình nằm ở `frontend/src/admin/`.
+
+---
+
+## 🧪 8. Kiểm Thử
+
+Chạy ở thư mục gốc (sau khi đã `npm install` trong `backend`):
+```bash
+npm test
+```
+Bộ test gồm giỏ hàng, tiện ích giao diện, đánh giá và bình luận, báo cáo, tài khoản, đặt hàng, thanh toán, danh mục, banner, chatbot và email OTP. Các test dùng CSDL tạm, không đụng dữ liệu thật.
+
+Chạy riêng một file:
+```bash
+node --test tools/test_orders.mjs
+```
+
+---
+
+## 💳 9. Thanh Toán QR Và Quản Trị
+
+Đăng nhập trang quản trị, vào tab **Thanh toán & QR**.
+
+### Cách 1: QR thủ công
+* Nhập mã ngân hàng VietQR (`SHB`, `MB`, `VCB`...), số tài khoản, tên chủ tài khoản viết HOA không dấu; hoặc tải ảnh QR (PNG/JPEG/WebP, dưới 1,5MB).
+* Quét thử bằng app ngân hàng để chắc đúng chủ tài khoản.
+* Khách chuyển khoản xong, kiểm tra sao kê rồi bấm **Xác nhận đã nhận tiền**.
+* Đơn chưa thanh toán tự hủy sau 24 giờ.
+
+### Cách 2: QR tự động qua payOS
+* Lấy 3 khóa tại [my.payos.vn](https://my.payos.vn) và điền `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, cùng `PUBLIC_BASE_URL` (địa chỉ https của cửa hàng).
+* Sau khi deploy, bấm **Đăng ký webhook payOS** một lần.
+* Đơn chưa thanh toán tự hủy sau 30 phút.
+* Để trống 3 khóa thì cửa hàng dùng QR thủ công.
+
+Nên đổi mật khẩu quản trị ngay trong tab này (mục 4 của tab).
+
+---
+
+## ☁️ 10. Deploy Lên Fly.io
+
+Cần [`flyctl`](https://fly.io/docs/flyctl/install/) và tài khoản Fly.io đang có phương thức thanh toán.
+
 ```bash
 fly auth login
-fly apps create net-tech-store-hue          # tên app phải duy nhất, nếu trùng thì đổi cả trong fly.toml
+fly apps create net-tech-store-hue          # tên app phải duy nhất, nếu đổi thì sửa cả fly.toml
 fly volumes create net_data --region sin --size 1
-fly secrets set ADMIN_USERNAME=admin ADMIN_PASSWORD='<mật khẩu admin>'     ADMIN_TOKEN_SECRET="$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")"
+fly secrets set ADMIN_USERNAME=admin ADMIN_PASSWORD='<mật khẩu admin>' ADMIN_TOKEN_SECRET='<chuỗi ngẫu nhiên>'
+fly secrets set RESEND_API_KEY='<khóa Resend>' SMTP_FROM='<địa chỉ gửi đã xác minh>'
 fly deploy --ha=false                        # chỉ 1 máy vì SQLite gắn với 1 volume
 ```
-* Sau khi deploy: mở `https://<tên-app>.fly.dev/admin.html`, đăng nhập và nhập tài khoản ngân hàng hoặc tải ảnh QR ở tab **Thanh toán & QR**.
-* Biến môi trường (`NODE_ENV`, `TRUST_PROXY`, `DB_PATH`) đã khai báo sẵn trong `fly.toml`; **không** commit `.env` hay `database.sqlite`.
+
+* ⚠️ **Phải cấu hình email** (Resend hoặc SMTP) trên bản deploy, nếu không khách không đăng ký hay lấy lại mật khẩu được.
+* Thêm 4 biến payOS bằng `fly secrets set` nếu dùng QR tự động.
+* `NODE_ENV`, `TRUST_PROXY`, `DB_PATH` đã khai báo trong `fly.toml`. **Không** commit `.env` hay file `.sqlite` đang dùng.
 * Sao lưu CSDL: `fly ssh sftp get /data/database.sqlite` hoặc `fly volumes snapshots list`.
-* Server tự kiểm tra lại giá sản phẩm và tổng tiền khi tạo đơn, nên khách không thể tự đặt giá thấp.
+* Server tự tính lại giá và tổng tiền khi tạo đơn, nên khách không thể tự đặt giá thấp.
 
 ---
 
-## 👥 7. Phân Công Nhiệm Vụ 4 Thành Viên (Lớp KHD5)
+## 🌿 11. Quy Trình Làm Việc Nhóm Bằng Git
+
+1. **Trước khi code**, lấy code mới nhất:
+   ```bash
+   git checkout main
+   git pull origin main
+   ```
+2. **Tạo nhánh riêng** cho tính năng:
+   ```bash
+   git checkout -b feature/filter-products
+   ```
+3. **Lưu thay đổi**:
+   ```bash
+   git status                         # Xem các file vừa sửa
+   git add <các file đã sửa>
+   git commit -m "feat: mo ta ngan gon chuc nang vua sua"
+   git push -u origin feature/filter-products
+   ```
+4. **Tạo Pull Request** trên GitHub (**"Compare & pull request"**). Nhóm trưởng duyệt và **"Merge pull request"** vào `main`.
+
+---
+
+## 👥 12. Phân Công Nhiệm Vụ (Nhóm 5 — Lớp KHD5)
 | STT | Thành viên | Vai trò | Phân hệ phụ trách chính |
 | :---: | :--- | :---: | :--- |
-| 1 | **Sinh viên 1** | Nhóm trưởng | Quản trị tiến độ, Thiết kế kiến trúc tổng thể, CSDL SQLite 10 bảng & API Auth. |
-| 2 | **Sinh viên 2** | Thành viên | Thiết kế Design System trên Figma, Xây dựng giao diện Storefront Client (Trang chủ, Chi tiết SP, Giỏ hàng). |
-| 3 | **Sinh viên 3** | Thành viên | Phát triển RESTful API Express.js, Cổng thanh toán VietQR Napas 247 & Cơ chế lọc chống spam 2 tầng. |
-| 4 | **Sinh viên 4** | Thành viên | Xây dựng phân hệ Quản trị nét. Store Manager, Đánh giá 5 Gaps Production & Hoàn thiện báo cáo học thuật. |
+| 1 | **Nguyễn Trần Hoài Vĩ** | Nhóm trưởng | • Quản lý tiến độ, thiết kế kiến trúc tổng thể và CSDL SQLite.<br>• Đăng nhập, phân quyền, OTP email, quên mật khẩu.<br>• Đặt hàng phía server: tính giá, tồn kho, mã giảm giá.<br>• Thanh toán COD, VietQR, payOS.<br>• Triển khai Docker và Fly.io.<br> • Kiểm thử và hoàn thiện báo cáo học thuật.|
+| 2 | **Nguyễn Thanh Hậu** | Thành viên | • Thiết kế Design System trên Figma.<br>• Trang chủ và banner slide, danh mục, tìm kiếm, chi tiết sản phẩm.<br>• Giỏ hàng, thanh toán, lịch sử đơn hàng, yêu thích.<br>• Trang tài khoản và sổ địa chỉ.<br>• Dữ liệu và hình ảnh sản phẩm mẫu. |
+| 3 | **Trần Hữu Khánh Hưng** | Thành viên | • Trang quản trị: đơn hàng, sản phẩm, banner, mã ưu đãi, khách hàng.<br>• Báo cáo doanh thu, cảnh báo tồn kho, xuất Excel.<br>• Đánh giá, bình luận và giới hạn tần suất gửi chống spam.<br>• Chatbot nét. Care và phiếu hỗ trợ. |

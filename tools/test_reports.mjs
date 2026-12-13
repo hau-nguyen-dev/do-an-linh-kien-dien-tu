@@ -22,6 +22,20 @@ let tmpDir;
 let dbFile;
 let adminToken;
 let orderCounter = 0;
+const otpLog = new Map();
+
+function watchOtpStdout(proc) {
+  let buf = '';
+  proc.stdout.on('data', (chunk) => {
+    buf += chunk.toString('utf8');
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const m = line.match(/\[Email OTP\] Mã xác thực \([^)]+\) cho ([^\s:]+): (\d{6})/);
+      if (m) otpLog.set(m[1].toLowerCase(), m[2]);
+    }
+  });
+}
 
 async function call(method, url, { body, token } = {}) {
   const res = await fetch(BASE + url, {
@@ -65,11 +79,13 @@ before(async () => {
     env: {
       ...process.env,
       PAYOS_CLIENT_ID: '', PAYOS_API_KEY: '', PAYOS_CHECKSUM_KEY: '',
+      SMTP_USER: '', SMTP_PASS: '', RESEND_API_KEY: '',
       PORT: String(PORT), DB_PATH: dbFile,
       ADMIN_USERNAME: ADMIN.username, ADMIN_PASSWORD: ADMIN.password, ADMIN_TOKEN_SECRET: 'test-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
+  watchOtpStdout(server);
   for (let i = 0; i < 50; i += 1) {
     try { if ((await fetch(`${BASE}/health`)).ok) break; } catch { /* server chưa sẵn sàng */ }
     await new Promise((r) => setTimeout(r, 200));
@@ -165,7 +181,10 @@ test('sắp hết hàng: liệt kê từng phiên bản còn ít, hết hàng đ
 test('khách hàng: số đơn, tổng chi tiêu từ đơn đã giao, không trả mật khẩu', async () => {
   clearOrders();
   const phone = '0971000001';
-  await call('POST', '/auth/register', { body: { phone, fullName: 'Khách Thân Thiết', email: 'than@example.com', password: 'abc12345' } });
+  const email = 'than@example.com';
+  await call('POST', '/auth/send-otp', { body: { email } });
+  for (let i = 0; i < 20 && !otpLog.has(email); i += 1) await new Promise((r) => setTimeout(r, 25));
+  await call('POST', '/auth/register', { body: { phone, fullName: 'Khách Thân Thiết', email, emailOtp: otpLog.get(email), password: 'abc12345' } });
   insertOrder({ phone, total: 2_000_000, offsetMs: -DAY_MS });
   insertOrder({ phone, total: 1_000_000 });
   insertOrder({ phone, total: 7_000_000, status: 'Đã hủy' });
