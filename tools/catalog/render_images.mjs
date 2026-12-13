@@ -129,6 +129,7 @@ function renderAll() {
   for (const product of CATALOG) {
     if (!DEVICES[product.shape]) throw new Error(`Chưa có hình vẽ cho loại "${product.shape}" (${product.id})`);
     for (const shot of imagePlan(product).all) {
+      if (!shot.file.endsWith('.svg')) continue;
       const target = path.join(FRONTEND_DIR, ...shot.file.split('/'));
       mkdirSync(path.dirname(target), { recursive: true });
       writeFileSync(target, shot.view === 'card' ? specCard(product, shot) : productShot(product, shot), 'utf8');

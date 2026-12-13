@@ -9,7 +9,7 @@ export function imagePath(productId, fileName) {
 }
 
 export function colorImagePath(productId, colorIndex) {
-  return imagePath(productId, `mau-${colorIndex + 1}.svg`);
+  return imagePath(productId, `mau-${colorIndex + 1}.webp`);
 }
 
 /**
@@ -24,9 +24,9 @@ export function imagePlan(product) {
     file: colorImagePath(product.id, index),
   }));
   const firstColor = product.colors[0];
-  const extraShots = [{ view: 'back', color: firstColor, file: imagePath(product.id, 'mat-sau.svg') }];
+  const extraShots = [{ view: 'back', color: firstColor, file: imagePath(product.id, 'mat-sau.webp') }];
   if (product.colors.length === 1) {
-    extraShots.push({ view: 'side', color: firstColor, file: imagePath(product.id, 'goc-nghieng.svg') });
+    extraShots.push({ view: 'side', color: firstColor, file: imagePath(product.id, 'goc-nghieng.webp') });
   }
   extraShots.push({ view: 'card', color: firstColor, file: imagePath(product.id, 'thong-so.svg') });
 
