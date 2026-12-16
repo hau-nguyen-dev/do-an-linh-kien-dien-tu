@@ -6,6 +6,7 @@
 import '../backend/config/env.js';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { createRandom, pickBasketProducts } from './demo_baskets.mjs';
 
 const { db, statusLabelOf, withTransaction } = await import('../backend/config/db.js');
 const { encodePassword } = await import('../backend/middleware/adminAuth.js');
@@ -36,20 +37,6 @@ const CUSTOMERS = [
 ].map(([name, address], index) => ({
   id: `${DEMO_USER_PREFIX}${index + 1}`, name, address, phone: `09000001${String(index + 1).padStart(2, '0')}`,
 }));
-
-// Bộ sinh số giả ngẫu nhiên mulberry32
-function createRandom(seed) {
-  let state = seed;
-  const next = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
-  const pick = (list) => list[Math.floor(next() * list.length)];
-  const pickPopular = (list) => list[Math.floor(next() ** 2 * list.length)]; // nghiêng về đầu danh sách để có hàng bán chạy
-  return { next, pick, pickPopular, chance: (probability) => next() < probability };
-}
 
 const toSqlTime = (millis) => new Date(millis).toISOString().slice(0, 19).replace('T', ' ');
 
@@ -106,8 +93,7 @@ function orderTime(daysAgo, now, random) {
 
 // Giá lấy từ CSDL bằng đúng hàm tính tiền của cửa hàng
 function quoteFor(customer, products, random) {
-  const items = Array.from({ length: random.chance(0.3) ? 2 : 1 }, () => {
-    const product = random.pickPopular(products);
+  const items = pickBasketProducts(products, random).map((product) => {
     const variant = random.pick(variantsOf(product));
     return { id: product.id, variantId: variant?.id, quantity: Number(product.gia_ban) < 1_000_000 && random.chance(0.4) ? 2 : 1 };
   });

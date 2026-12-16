@@ -42,6 +42,13 @@ export const productService = {
   },
 
   /**
+   * Mã sản phẩm tương tự và sản phẩm nên mua kèm (trang chi tiết)
+   */
+  async getRecommendations(id) {
+    return apiClient(`/products/${encodeURIComponent(id)}/recommendations`);
+  },
+
+  /**
    * Filter products by category slug
    */
   async getByCategory(slug) {
