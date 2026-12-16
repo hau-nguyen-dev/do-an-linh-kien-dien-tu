@@ -2670,8 +2670,9 @@ function PaymentsPanel({ orders, onOrdersChanged }) {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
+      sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
       setPwForm({ currentPassword: "", newPassword: "" });
-      setPwMessage({ type: "ok", text: "Đã đổi mật khẩu." });
+      setPwMessage({ type: "ok", text: "Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất." });
     } else {
       setPwMessage({ type: "error", text: data.message || "Đổi mật khẩu thất bại." });
     }

@@ -5,6 +5,7 @@ import { db } from '../config/db.js';
 const TOKEN_TTL_MS = { admin: 8 * 60 * 60 * 1000, customer: 7 * 24 * 60 * 60 * 1000 };
 const SCRYPT_KEYLEN = 64;
 const MIN_PASSWORD_LENGTH = 8;
+const FINGERPRINT_LENGTH = 16;
 
 // Khoa ky token: bat buoc dat ADMIN_TOKEN_SECRET khi deploy. Neu thieu, sinh ngau nhien
 // (token se mat hieu luc moi lan khoi dong lai server).
@@ -28,10 +29,23 @@ function sign(payloadB64) {
   return crypto.createHmac('sha256', tokenSecret).update(payloadB64).digest('base64url');
 }
 
+const STORED_PASSWORD_QUERIES = {
+  admin: 'SELECT muoi || mat_khau_bam AS stored FROM quan_tri_vien WHERE ten_dang_nhap = ?',
+  customer: 'SELECT mat_khau AS stored FROM nguoi_dung WHERE so_dien_thoai = ?',
+};
+
+// Dấu vết của mật khẩu đang lưu, gắn vào token: mật khẩu đổi (hoặc tài khoản bị xóa) thì mọi token
+// cấp trước đó hết hiệu lực. Trả về null khi không còn tài khoản.
+function passwordFingerprint(subject, role) {
+  const row = db.prepare(STORED_PASSWORD_QUERIES[role]).get(subject);
+  return row ? sign(`password:${row.stored}`).slice(0, FINGERPRINT_LENGTH) : null;
+}
+
 // role: 'admin' (sub = tên đăng nhập) hoặc 'customer' (sub = số điện thoại). Token của vai trò này
 // không dùng được cho vai trò kia.
 export function issueToken(subject, role = 'admin') {
-  const payload = Buffer.from(JSON.stringify({ sub: subject, role, exp: Date.now() + TOKEN_TTL_MS[role] })).toString('base64url');
+  const claims = { sub: subject, role, pwd: passwordFingerprint(subject, role), exp: Date.now() + TOKEN_TTL_MS[role] };
+  const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return `${payload}.${sign(payload)}`;
 }
 
@@ -89,7 +103,9 @@ function sessionFromRequest(req, role) {
   const header = req.get('Authorization') || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
   const session = verifyToken(token);
-  return session && session.role === role ? session : null;
+  if (!session || session.role !== role) return null;
+  const currentFingerprint = passwordFingerprint(session.sub, role);
+  return currentFingerprint && session.pwd === currentFingerprint ? session : null;
 }
 
 export const getAdminSession = (req) => sessionFromRequest(req, 'admin');

@@ -236,7 +236,9 @@ router.put('/profile', requireCustomer, (req, res) => {
       .run(finalName, passwordColumn, finalEmail, emailVerifiedFlag, user.id);
 
     const updated = db.prepare('SELECT * FROM nguoi_dung WHERE id = ?').get(user.id);
-    res.json({ success: true, user: formatUser(updated), message: 'Cập nhật thông tin tài khoản thành công!' });
+    const message = 'Cập nhật thông tin tài khoản thành công!';
+    // Đổi mật khẩu làm mọi phiên cũ hết hiệu lực: cấp token mới để thiết bị đang dùng không bị đăng xuất
+    res.json(password ? sessionResponse(updated, { message }) : { success: true, user: formatUser(updated), message });
   } catch (err) {
     handleAuthError(res, err, 'Lỗi cập nhật tài khoản.');
   }

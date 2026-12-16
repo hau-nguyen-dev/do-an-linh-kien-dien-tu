@@ -233,11 +233,15 @@ test('quên mật khẩu qua email OTP: không lộ email chưa đăng ký, đ�
     body: { email, otp: resetCode === '999999' ? '888888' : '999999', newPassword: 'matkhau-moi-2' },
   })).status, 400);
 
-  // OTP đúng -> đổi thành công, đăng nhập mật khẩu mới OK, mật khẩu cũ bị từ chối
+  const oldSession = (await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-1' } })).data.token;
+  assert.equal((await call('GET', '/auth/me', { token: oldSession })).status, 200);
+
+  // OTP đúng -> đổi thành công, đăng nhập mật khẩu mới OK, mật khẩu cũ và phiên cũ bị từ chối
   const resetOk = await call('POST', '/auth/forgot-password/reset', {
     body: { email, otp: resetCode, newPassword: 'matkhau-moi-2' },
   });
   assert.equal(resetOk.status, 200, JSON.stringify(resetOk.data));
+  assert.equal((await call('GET', '/auth/me', { token: oldSession })).status, 401);
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-1' } })).status, 401);
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-2' } })).status, 200);
 });

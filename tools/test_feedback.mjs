@@ -233,6 +233,21 @@ test('admin đổi mật khẩu: sai mật khẩu hiện tại trả 400 để t
   assert.equal(res.status, 400);
 });
 
+test('admin đổi mật khẩu: phiên cũ hết hiệu lực, phiên vừa đổi nhận token mới', async () => {
+  const changePassword = (token, currentPassword, newPassword) =>
+    call('POST', '/admin/change-password', { token, body: { currentPassword, newPassword } });
+  const oldToken = adminToken;
+  const changed = await changePassword(oldToken, ADMIN.password, 'Matkhau-Moi-456');
+  assert.equal(changed.status, 200);
+  assert.equal((await call('GET', '/admin/me', { token: oldToken })).status, 401);
+  assert.equal((await call('GET', '/admin/me', { token: changed.data.token })).status, 200);
+
+  // Trả lại mật khẩu ban đầu để các test sau dùng tiếp
+  const restored = await changePassword(changed.data.token, 'Matkhau-Moi-456', ADMIN.password);
+  assert.equal(restored.status, 200);
+  adminToken = restored.data.token;
+});
+
 // ---------------------------------------------------------------- voucher
 
 test('voucher: lưu hạn dùng, còn hạn đến hết ngày, quá hạn thì không dùng được và không hiện cho khách', async () => {

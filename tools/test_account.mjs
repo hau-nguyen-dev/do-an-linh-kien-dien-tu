@@ -136,6 +136,26 @@ test('đổi mật khẩu: sai mật khẩu hiện tại trả 400 (không phả
   assert.equal((await call('POST', '/auth/login', { body: { phone, password: 'matkhau-moi-1' } })).status, 200);
 });
 
+test('đổi mật khẩu: phiên cũ ở thiết bị khác hết hiệu lực, thiết bị vừa đổi nhận token mới', async () => {
+  const { phone, token } = await newCustomer();
+  const otherDevice = (await call('POST', '/auth/login', { body: { phone, password: PASSWORD } })).data.token;
+  assert.equal((await call('GET', '/auth/me', { token: otherDevice })).status, 200);
+
+  const changed = await call('PUT', '/auth/profile', { token, body: { currentPassword: PASSWORD, password: 'matkhau-moi-1' } });
+  assert.equal(changed.status, 200);
+  assert.equal((await call('GET', '/auth/me', { token: otherDevice })).status, 401);
+  assert.equal((await call('GET', '/auth/me', { token })).status, 401);
+  assert.equal((await call('GET', '/auth/me', { token: changed.data.token })).status, 200);
+});
+
+test('đổi tên không đổi mật khẩu: phiên đang dùng vẫn còn hiệu lực', async () => {
+  const { token } = await newCustomer();
+  const renamed = await call('PUT', '/auth/profile', { token, body: { fullName: 'Tên Khác' } });
+  assert.equal(renamed.status, 200);
+  assert.equal(renamed.data.token, undefined);
+  assert.equal((await call('GET', '/auth/me', { token })).status, 200);
+});
+
 // ---------------------------------------------------------------- sổ địa chỉ
 
 test('sổ địa chỉ: cần đăng nhập; địa chỉ đầu tiên tự là mặc định', async () => {

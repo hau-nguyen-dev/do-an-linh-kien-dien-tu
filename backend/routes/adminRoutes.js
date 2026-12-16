@@ -53,7 +53,8 @@ router.post('/change-password', requireAdmin, (req, res) => {
     return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 8 ký tự.' });
   }
   changeAdminPassword(req.admin.sub, newPassword);
-  res.json({ success: true, message: 'Đã đổi mật khẩu.' });
+  // Mọi phiên cũ đã hết hiệu lực: cấp token mới để thiết bị đang dùng không bị đăng xuất
+  res.json({ success: true, message: 'Đã đổi mật khẩu.', token: issueToken(req.admin.sub) });
 });
 
 // GET /api/admin/reports?range=7d|30d|12m
