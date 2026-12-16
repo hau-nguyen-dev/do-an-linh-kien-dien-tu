@@ -5,7 +5,8 @@
 import { apiClient, AUTH_TOKEN_KEY } from './api.js';
 
 function saveSession(result) {
-  localStorage.setItem(AUTH_TOKEN_KEY, result.token);
+  // Cập nhật hồ sơ chỉ trả token mới khi đổi mật khẩu
+  if (result.token) localStorage.setItem(AUTH_TOKEN_KEY, result.token);
   return result.user;
 }
 
@@ -42,7 +43,7 @@ export const authService = {
 
   /** Chỉ gửi trường cần đổi; đổi mật khẩu kèm currentPassword; đổi/xác thực email kèm emailOtp */
   async updateProfile(changes) {
-    return (await apiClient('/auth/profile', { method: 'PUT', body: changes })).user;
+    return saveSession(await apiClient('/auth/profile', { method: 'PUT', body: changes }));
   },
 
   logout() {

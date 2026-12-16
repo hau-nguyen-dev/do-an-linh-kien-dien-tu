@@ -33,7 +33,7 @@
 | Cơ sở dữ liệu | SQLite qua `node:sqlite` có sẵn trong Node.js |
 | Giao diện | React 18, Tailwind CSS, Babel chạy trên trình duyệt (tải từ CDN), Quill cho trang quản trị |
 | Đóng gói giao diện | Script Python gộp `frontend/src` thành `index.html` và `admin.html` |
-| Bảo mật | Token ký HMAC, mật khẩu băm scrypt, giới hạn đăng nhập sai |
+| Bảo mật | Token ký HMAC (hết hiệu lực khi đổi mật khẩu), mật khẩu băm scrypt, giới hạn đăng nhập sai |
 | Triển khai | Docker, Fly.io |
 
 > ⚠️ Giao diện tải React, Babel, Tailwind và font từ CDN nên **máy chạy demo cần có mạng**.
