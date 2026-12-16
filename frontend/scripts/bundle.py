@@ -85,6 +85,7 @@ def generate_bundle():
     comp_toast = read_src('components/Toast.jsx')
     comp_quickview = read_src('components/QuickViewModal.jsx')
     comp_card = read_src('components/ProductCard.jsx')
+    comp_product_strip = read_src('components/ProductStrip.jsx')
     comp_voucher = read_src('components/VoucherModal.jsx')
     comp_payment_qr = read_src('components/PaymentQrBox.jsx')
     comp_order_detail = read_src('components/OrderDetailModal.jsx')
@@ -243,6 +244,8 @@ const {{ useState, useEffect, useMemo, useRef }} = React;
 {comp_quickview}
 
 {comp_card}
+
+{comp_product_strip}
 
 {comp_voucher}
 

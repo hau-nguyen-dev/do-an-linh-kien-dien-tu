@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, formatProduct, formatReview } from '../config/db.js';
 import { requireAdmin, requireCustomer } from '../middleware/adminAuth.js';
+import { recommendationsFor } from '../services/recommendations.js';
 import { addReview, refreshRating, ReviewError } from '../services/reviews.js';
 
 export function toVietnameseSlug(str) {
@@ -105,6 +106,13 @@ router.get('/:id', (req, res) => {
   const reviews = revRows.map(formatReview);
 
   res.json(formatProduct(row, reviews));
+});
+
+// GET /api/products/:id/recommendations - mã sản phẩm tương tự và sản phẩm nên mua kèm
+router.get('/:id/recommendations', (req, res) => {
+  const recommendations = recommendationsFor(req.params.id);
+  if (!recommendations) return res.status(404).json({ message: 'Không tìm thấy sản phẩm' });
+  res.json(recommendations);
 });
 
 // GET /api/products/:id/reviews (Nạp đánh giá thực tế cho 1 sản phẩm)

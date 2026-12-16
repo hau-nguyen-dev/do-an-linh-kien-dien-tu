@@ -365,6 +365,7 @@ export function App() {
             onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
             wishlist={wishlist}
+            onQuickView={setQuickViewProduct}
             onNavigate={navigate}
             onShowToast={showToast}
             currentUser={currentUser}

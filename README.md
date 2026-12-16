@@ -17,6 +17,7 @@
 * Sổ địa chỉ nhận hàng (nhiều địa chỉ, có mặc định), tự điền lúc thanh toán.
 * Đặt hàng COD hoặc chuyển khoản QR, mã giảm giá, giao tiêu chuẩn (miễn phí) hoặc giao nhanh (30.000₫).
 * Lịch sử đơn hàng, hủy đơn chưa xử lý, đánh giá và bình luận sản phẩm.
+* Gợi ý trên trang chi tiết: **sản phẩm tương tự** (giá, thông số, thương hiệu) và **mua kèm** (học từ đơn hàng, thiếu dữ liệu thì dùng luật danh mục).
 * Chatbot chăm sóc khách hàng **nét. Care** (trả lời theo luật): tư vấn và so sánh sản phẩm, gợi ý mã giảm giá, chính sách, tra đơn, gửi phiếu hỗ trợ.
 
 **Trang quản trị (`admin.html`)**
@@ -197,12 +198,19 @@ Chạy ở thư mục gốc (sau khi đã `npm install` trong `backend`):
 ```bash
 npm test
 ```
-Bộ test gồm giỏ hàng, tiện ích giao diện, đánh giá và bình luận, báo cáo, tài khoản, đặt hàng, thanh toán, danh mục, banner, chatbot và email OTP. Các test dùng CSDL tạm, không đụng dữ liệu thật.
+Bộ test gồm giỏ hàng, tiện ích giao diện, đánh giá và bình luận, báo cáo, tài khoản, đặt hàng, thanh toán, danh mục, banner, chatbot, email OTP và gợi ý sản phẩm. Các test dùng CSDL tạm, không đụng dữ liệu thật.
 
 Chạy riêng một file:
 ```bash
 node --test tools/test_orders.mjs
 ```
+
+### Đo chất lượng gợi ý "Mua kèm"
+```bash
+node tools/evaluate_recommendations.mjs              # trên đơn trong CSDL
+node tools/evaluate_recommendations.mjs --simulate   # trên đơn mô phỏng, từ 114 đến 10.000 đơn
+```
+Công cụ đưa vào một sản phẩm của đơn hàng và đếm số lần đoán đúng sản phẩm mua cùng trong 4 gợi ý, so với cách chọn hàng bán chạy và chọn ngẫu nhiên. Đơn mẫu và đơn mô phỏng do script sinh ra, nên kết quả **không phải** độ chính xác trên khách hàng thật.
 
 ---
 

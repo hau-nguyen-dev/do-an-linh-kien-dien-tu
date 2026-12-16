@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Icon from '../components/Icon.jsx';
+import { ProductStrip } from '../components/ProductStrip.jsx';
 import { ReviewFormModal } from '../components/ReviewFormModal.jsx';
 import { formatDateTime, formatVND } from '../utils/formatters.js';
 import { API_CONFIG } from '../services/api.js';
+import { productService } from '../services/productService.js';
 
 const FEEDBACK_REFRESH_MS = 30_000;
+const NO_RECOMMENDATIONS = { similar: [], companions: [] };
 
 // =========================================================================
 // MAIN PRODUCT DETAIL PAGE
 // =========================================================================
-export function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
+export function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
   const product = useMemo(() => {
     return products.find((p) => p.id === productId || p.slug === productId) || products[0] || {};
   }, [products, productId]);
@@ -110,6 +113,21 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
       window.removeEventListener("focus", syncProductFeedback);
     };
   }, [product?.id]);
+
+  const [recommendations, setRecommendations] = useState(NO_RECOMMENDATIONS);
+  useEffect(() => {
+    setRecommendations(NO_RECOMMENDATIONS);
+    if (!product?.id) return undefined;
+    let isCurrent = true; // khách chuyển sang sản phẩm khác thì bỏ kết quả đến muộn
+    productService.getRecommendations(product.id)
+      .then((data) => { if (isCurrent) setRecommendations(data); })
+      .catch((err) => console.warn("[PDP] Recommendations fetch error:", err));
+    return () => { isCurrent = false; };
+  }, [product?.id]);
+
+  const productsOf = (suggestions) => suggestions.map(({ id }) => products.find((p) => p.id === id)).filter(Boolean);
+  const stripProps = { wishlist, onAddToCart, onToggleWishlist, onQuickView, onNavigate };
+  const hasOrderHistory = recommendations.companions.some((item) => item.reason === "orders");
 
   const handleSubmitComment = async (e) => {
     e.preventDefault();
@@ -462,6 +480,13 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
         </div>
       </div>
 
+      <ProductStrip
+        title="Gợi ý mua kèm"
+        subtitle={hasOrderHistory ? "Dựa trên những sản phẩm khách hàng thường mua cùng" : "Phụ kiện và thiết bị phù hợp để dùng cùng"}
+        products={productsOf(recommendations.companions)}
+        {...stripProps}
+      />
+
       {/* =========================================================================
           SECTION: ĐẶC ĐIỂM NỔI BẬT & BÀI VIẾT ĐÁNH GIÁ CHI TIẾT (FULL WIDTH RỘNG RÃI)
           ========================================================================= */}
@@ -675,6 +700,13 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
         )}
 
       </div>
+
+      <ProductStrip
+        title="Sản phẩm tương tự"
+        subtitle="Cùng danh mục, gần nhất về giá và thông số"
+        products={productsOf(recommendations.similar)}
+        {...stripProps}
+      />
 
     </div>
     {/* Đặt ngoài khối có hiệu ứng zoom để cửa sổ không bị header che */}
