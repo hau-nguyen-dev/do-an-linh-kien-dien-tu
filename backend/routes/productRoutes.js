@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { db, formatProduct, formatReview } from '../config/db.js';
 import { requireAdmin, requireCustomer } from '../middleware/adminAuth.js';
-import { mergeStockEdit, productNumbersProblem, variantsOf } from '../services/inventory.js';
+import { keepVariantIds, mergeStockEdit, productNumbersProblem, variantsOf } from '../services/inventory.js';
 import { recommendationsFor } from '../services/recommendations.js';
 import { addReview, refreshRating, ReviewError } from '../services/reviews.js';
 
@@ -289,7 +289,7 @@ router.put('/:id', (req, res) => {
   const baiVietMoTa = p.desc ?? p.baiVietMoTa ?? current.bai_viet_mo_ta;
   const edited = mergeStockEdit(current, {
     stock: Number(p.stock ?? p.tonKho ?? current.ton_kho),
-    variants: p.variants ?? p.bienThe ?? variantsOf(current),
+    variants: keepVariantIds(current, p.variants ?? p.bienThe ?? variantsOf(current)),
     stockBase: p.stockBase,
   });
   const albumAnh = (p.gallery !== undefined) ? JSON.stringify(p.gallery) : ((p.albumAnh !== undefined) ? JSON.stringify(p.albumAnh) : current.album_anh);

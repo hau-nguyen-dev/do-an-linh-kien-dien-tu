@@ -464,7 +464,11 @@ test('giao hàng: thiếu địa chỉ, quận/huyện, tỉnh/thành hoặc SĐ
 
 const stockBaseOf = (product) => ({ total: product.stock, variants: product.variants.map(({ name, stock }) => ({ name, stock })) });
 // Form admin tạo lại mã phiên bản mỗi lần lưu
-const formVariants = (product) => product.variants.map((v, i) => ({ ...v, id: `comb_${i}` }));
+let formSaves = 0;
+const formVariants = (product) => {
+  formSaves += 1;
+  return product.variants.map((v, i) => ({ ...v, id: `comb_${formSaves}_${i}` }));
+};
 const saveProduct = (id, body) => call('PUT', `/products/${id}`, { token: adminToken, body });
 
 test('admin lưu sản phẩm: đơn đặt trong lúc mở form không bị ghi đè tồn kho, phần admin sửa vẫn được cộng', async () => {
@@ -503,4 +507,52 @@ test('admin tạo hoặc sửa sản phẩm: từ chối giá, tồn kho âm ho�
     assert.equal((await call('POST', '/products', { token: adminToken, body: { name: 'Sai', price: 1000, ...body } })).status, 400, JSON.stringify(body));
     assert.equal((await saveProduct(PHONE_ID, body)).status, 400, JSON.stringify(body));
   }
+});
+
+test('admin lưu sản phẩm: phiên bản giữ nguyên mã nên hủy đơn đặt trước đó vẫn hoàn kho', async () => {
+  const { order, variantId, stockBefore, totalBefore } = await placeOneItemOrder();
+  const opened = await getProduct();
+  const saved = await saveProduct(PHONE_ID, { ...opened, variants: formVariants(opened), stockBase: stockBaseOf(opened) });
+  assert.deepEqual(saved.data.variants.map((v) => v.id), opened.variants.map((v) => v.id));
+
+  await call('PUT', `/orders/${order.orderId}/status`, { token: adminToken, body: { status: 'cancelled' } });
+  assert.equal(await stockOf(variantId), stockBefore);
+  assert.equal((await getProduct()).stock, totalBefore);
+});
+
+test('mã phiên bản đã bị đổi từ trước: hủy đơn vẫn hoàn kho, giỏ hàng cũ vẫn đặt được', async () => {
+  const { order, variantId, stockBefore } = await placeOneItemOrder();
+  const { name } = variantOf(await getProduct(), variantId);
+  const setVariants = (change) => withDb((db) => {
+    const variants = JSON.parse(db.prepare('SELECT bien_the FROM san_pham WHERE id = ?').get(PHONE_ID).bien_the).map(change);
+    db.prepare('UPDATE san_pham SET bien_the = ? WHERE id = ?').run(JSON.stringify(variants), PHONE_ID);
+  });
+  const originalIds = new Map((await getProduct()).variants.map((v) => [v.name, v.id]));
+  setVariants((v, i) => ({ ...v, id: `ma_da_doi_${i}` }));
+  try {
+    await call('PUT', `/orders/${order.orderId}/status`, { token: adminToken, body: { status: 'cancelled' } });
+    const variant = (await getProduct()).variants.find((v) => v.name === name);
+    assert.equal(variant.stock, stockBefore);
+
+    const [selectedColor, selectedStorage] = variant.options;
+    const res = await placeOrder(await newCustomer(), {
+      items: [{ id: PHONE_ID, variantId, selectedColor, selectedStorage, quantity: 1 }], total: variant.price,
+    });
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.equal(res.data.items[0].variantId, variant.id);
+  } finally {
+    setVariants((v) => ({ ...v, id: originalIds.get(v.name) }));
+  }
+});
+
+test('admin đổi tên phiên bản: mã mới không trùng mã phiên bản đang giữ', async () => {
+  const created = await call('POST', '/products', {
+    token: adminToken, body: { id: 'p_ma', name: 'Ốp thử', price: 1000, variants: [{ id: 'a', name: 'Đỏ', stock: 1 }] },
+  });
+  assert.equal(created.status, 201);
+  const variants = [{ id: 'a', name: 'Xanh', stock: 2 }, { id: 'b', name: 'Đỏ', stock: 1 }];
+  const { data } = await saveProduct('p_ma', { variants });
+  assert.equal(data.variants[1].id, 'a');
+  assert.equal(new Set(data.variants.map((v) => v.id)).size, 2);
+  assert.equal((await saveProduct('p_ma', { variants: [null] })).status, 400);
 });

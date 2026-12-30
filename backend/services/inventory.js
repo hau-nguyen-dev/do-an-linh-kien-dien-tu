@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { db, safeJsonParse } from '../config/db.js';
 
 /** Lỗi nghiệp vụ khi đặt/đổi đơn: thông báo hiển thị được cho người dùng, kèm mã HTTP. */
@@ -19,9 +20,10 @@ export function variantsOf(productRow) {
   return Array.isArray(variants) ? variants : [];
 }
 
-/** Tìm biến thể theo mã; giỏ hàng cũ chưa có mã thì khớp theo tên các lựa chọn. */
+/** Tìm biến thể theo mã; đơn và giỏ hàng cũ không có mã hoặc mang mã đã đổi thì khớp theo tên các lựa chọn. */
 export function findVariant(variants, item) {
-  if (item.variantId) return variants.find((v) => String(v.id) === String(item.variantId));
+  const byId = item.variantId && variants.find((v) => String(v.id) === String(item.variantId));
+  if (byId) return byId;
   const chosen = [item.selectedColor, item.selectedStorage];
   return variants.find((v) => Array.isArray(v.options) && v.options.length > 0
     && v.options.every((option, i) => option === chosen[i]));
@@ -77,12 +79,27 @@ const allValid = (values, check) => values.every((value) => value === undefined 
 /** Kiểm tra giá và tồn kho admin gửi lên. Trả về thông báo lỗi, hoặc chuỗi rỗng nếu hợp lệ. */
 export function productNumbersProblem(body) {
   const variants = body.variants ?? body.bienThe ?? [];
-  if (!Array.isArray(variants)) return 'Danh sách phiên bản không hợp lệ.';
-  const prices = [body.price, body.giaBan, body.originalPrice, body.giaGoc, ...variants.map((v) => v?.price)];
+  if (!Array.isArray(variants) || variants.some((v) => !v || typeof v !== 'object')) return 'Danh sách phiên bản không hợp lệ.';
+  const prices = [body.price, body.giaBan, body.originalPrice, body.giaGoc, ...variants.map((v) => v.price)];
   if (!allValid(prices, isAmount)) return 'Giá sản phẩm phải là số không âm.';
-  const stocks = [body.stock, body.tonKho, ...variants.map((v) => v?.stock)];
+  const stocks = [body.stock, body.tonKho, ...variants.map((v) => v.stock)];
   if (!allValid(stocks, isStockCount)) return 'Tồn kho phải là số nguyên không âm.';
   return '';
+}
+
+/**
+ * Giữ mã cũ cho phiên bản không đổi tên. Form admin tạo lại mã mỗi lần lưu, trong khi đơn hàng và giỏ hàng
+ * đang trỏ tới mã cũ (để hoàn kho khi hủy đơn, để đặt hàng).
+ */
+export function keepVariantIds(productRow, variants) {
+  const idByName = new Map(variantsOf(productRow).map((v) => [v.name, v.id]));
+  const keptIds = new Set(variants.map((v) => idByName.get(v.name)).filter(hasValue));
+  return variants.map((v) => {
+    const keptId = idByName.get(v.name);
+    if (hasValue(keptId)) return { ...v, id: keptId };
+    // Phiên bản mới không được trùng mã với phiên bản đang giữ mã cũ
+    return keptIds.has(v.id) ? { ...v, id: `${v.id}_${crypto.randomUUID().slice(0, 8)}` } : v;
+  });
 }
 
 /**
