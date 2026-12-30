@@ -9,7 +9,7 @@ import {
 } from '../middleware/adminAuth.js';
 import { createFailureLimiter, createLoginGuard } from '../middleware/failureLimiter.js';
 import { issueEmailOtp, OtpError, verifyEmailOtp } from '../services/emailOtp.js';
-import { MailDeliveryError } from '../services/mailer.js';
+import { assertMailReady, MailDeliveryError } from '../services/mailer.js';
 
 const router = Router();
 
@@ -18,6 +18,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_NAME_LENGTH = 100;
 const MAX_EMAIL_LENGTH = 120;
 const WEAK_PASSWORD_MESSAGE = 'Mật khẩu phải có ít nhất 8 ký tự.';
+const RESET_CODE_MESSAGE = 'Mã xác thực không đúng hoặc đã hết hạn. Vui lòng kiểm tra lại hoặc gửi lại mã mới.';
 const LOGIN_FAILED_MESSAGE = 'Số điện thoại hoặc mật khẩu không chính xác.';
 
 const loginGuard = createLoginGuard();
@@ -245,7 +246,8 @@ router.put('/profile', requireCustomer, (req, res) => {
 });
 
 // POST /api/auth/forgot-password/send-otp - Gửi mã khôi phục mật khẩu tới email đã xác thực
-router.post('/forgot-password/send-otp', async (req, res) => {
+// Phản hồi phải giống hệt nhau dù email có tài khoản hay không (mã HTTP, nội dung, thời gian)
+router.post('/forgot-password/send-otp', (req, res) => {
   try {
     if (otpIpLimiter.isLocked(req.ip)) {
       return res.status(429).json({ success: false, message: 'Bạn gửi quá nhiều yêu cầu. Vui lòng thử lại sau 15 phút.' });
@@ -255,11 +257,9 @@ router.post('/forgot-password/send-otp', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Vui lòng nhập địa chỉ Email hợp lệ.' });
     }
 
+    assertMailReady();
     otpIpLimiter.record(req.ip);
     const user = findUserByEmail(email);
-    if (user && user.email_da_xac_thuc) {
-      await issueEmailOtp({ email, purpose: 'reset_password' });
-    }
 
     // Trả thông báo trung tính để không lộ email nào đã đăng ký trên hệ thống
     res.json({
@@ -267,6 +267,13 @@ router.post('/forgot-password/send-otp', async (req, res) => {
       message: 'Nếu email đã được đăng ký và xác thực trên hệ thống, mã xác thực 6 số đã được gửi tới hộp thư của bạn.',
       cooldownSec: 60,
     });
+
+    // Gửi sau khi đã trả lời. Còn trong thời gian chờ (OtpError) thì mã vừa gửi vẫn dùng được nên bỏ qua
+    if (user && user.email_da_xac_thuc) {
+      issueEmailOtp({ email, purpose: 'reset_password' }).catch((err) => {
+        if (!(err instanceof OtpError)) console.error('[Auth] Không gửi được mã đặt lại mật khẩu:', err.message);
+      });
+    }
   } catch (err) {
     handleAuthError(res, err, 'Không thể gửi mã đặt lại mật khẩu.');
   }
@@ -292,10 +299,7 @@ router.post('/forgot-password/reset', (req, res) => {
     resetIpLimiter.record(req.ip);
     const user = findUserByEmail(email);
     if (!user || !user.email_da_xac_thuc) {
-      return res.status(400).json({
-        success: false,
-        message: 'Mã xác thực không tồn tại hoặc đã hết hạn. Vui lòng gửi lại mã mới.',
-      });
+      return res.status(400).json({ success: false, message: RESET_CODE_MESSAGE });
     }
 
     verifyEmailOtp({ email, purpose: 'reset_password', code: otp });
@@ -307,6 +311,8 @@ router.post('/forgot-password/reset', (req, res) => {
       message: 'Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.',
     });
   } catch (err) {
+    // Cùng một thông báo với email không có tài khoản, để không dò được email nào đã đăng ký
+    if (err instanceof OtpError) return res.status(400).json({ success: false, message: RESET_CODE_MESSAGE });
     handleAuthError(res, err, 'Không thể đặt lại mật khẩu.');
   }
 });

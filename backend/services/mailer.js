@@ -192,7 +192,15 @@ export function isMailConfigured() {
   return Boolean(process.env.RESEND_API_KEY || (process.env.SMTP_USER && process.env.SMTP_PASS));
 }
 
+/** Ném lỗi 503 nếu máy chủ production chưa cấu hình email (chạy local thì mã in ra terminal). */
+export function assertMailReady() {
+  if (process.env.NODE_ENV === 'production' && !isMailConfigured()) {
+    throw new MailDeliveryError('Hệ thống gửi email OTP chưa được cấu hình trên máy chủ.', 503);
+  }
+}
+
 export async function sendOtpEmail({ to, code, purpose }) {
+  assertMailReady();
   const copy = PURPOSE_COPY[purpose] || PURPOSE_COPY.register;
   const html = buildOtpHtml({ heading: copy.heading, intro: copy.intro, code });
 
@@ -201,9 +209,6 @@ export async function sendOtpEmail({ to, code, purpose }) {
   }
   if (process.env.SMTP_USER && process.env.SMTP_PASS) {
     return sendViaSmtp({ to, subject: copy.subject, html });
-  }
-  if (process.env.NODE_ENV === 'production') {
-    throw new MailDeliveryError('Hệ thống gửi email OTP chưa được cấu hình trên máy chủ.', 503);
   }
 
   console.log(`[Email OTP] Mã xác thực (${purpose}) cho ${to}: ${code} (hết hạn sau 10 phút)`);
