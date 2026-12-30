@@ -459,3 +459,48 @@ test('giao hàng: thiếu địa chỉ, quận/huyện, tỉnh/thành hoặc SĐ
     assert.equal(res.status, 400, JSON.stringify(missing));
   }
 });
+
+// ---------------------------------------------------------------- admin sửa sản phẩm
+
+const stockBaseOf = (product) => ({ total: product.stock, variants: product.variants.map(({ name, stock }) => ({ name, stock })) });
+// Form admin tạo lại mã phiên bản mỗi lần lưu
+const formVariants = (product) => product.variants.map((v, i) => ({ ...v, id: `comb_${i}` }));
+const saveProduct = (id, body) => call('PUT', `/products/${id}`, { token: adminToken, body });
+
+test('admin lưu sản phẩm: đơn đặt trong lúc mở form không bị ghi đè tồn kho, phần admin sửa vẫn được cộng', async () => {
+  const opened = await getProduct();
+  const { variantId } = await placeOneItemOrder({ quantity: 2 });
+  const sold = variantOf(opened, variantId);
+  const other = opened.variants.find((v) => v.id !== variantId);
+
+  const variants = formVariants(opened).map((v) => (v.name === other.name ? { ...v, stock: v.stock + 5 } : v));
+  const res = await saveProduct(PHONE_ID, { ...opened, variants, stockBase: stockBaseOf(opened) });
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  const stockByName = (name) => res.data.variants.find((v) => v.name === name).stock;
+  assert.equal(stockByName(sold.name), sold.stock - 2);
+  assert.equal(stockByName(other.name), other.stock + 5);
+  assert.equal(res.data.stock, opened.stock - 2 + 5);
+  assert.equal(res.data.stockBase, undefined);
+});
+
+test('admin lưu sản phẩm không có phiên bản: chỉ cộng phần chênh lệch, kho không âm', async () => {
+  const created = await call('POST', '/products', { token: adminToken, body: { id: 'p_kho', name: 'Cáp thử', price: 1000, stock: 40 } });
+  assert.equal(created.status, 201);
+  withDb((db) => db.prepare("UPDATE san_pham SET ton_kho = 39 WHERE id = 'p_kho'").run());
+  const save = async (stock, total) => (await saveProduct('p_kho', { stock, stockBase: { total, variants: [] } })).data.stock;
+  assert.equal(await save(40, 40), 39);
+  assert.equal(await save(50, 39), 50);
+  assert.equal(await save(0, 60), 0);
+  assert.equal((await saveProduct('p_kho', { status: 'inactive' })).data.stock, 0);
+});
+
+test('admin tạo hoặc sửa sản phẩm: từ chối giá, tồn kho âm hoặc không phải số', async () => {
+  const invalid = [
+    { price: -5 }, { price: 'abc' }, { price: '' }, { originalPrice: -1 }, { stock: -1 }, { stock: 1.5 },
+    { variants: [{ name: 'A', price: -1 }] }, { variants: [{ name: 'A', stock: 'x' }] }, { variants: 'x' },
+  ];
+  for (const body of invalid) {
+    assert.equal((await call('POST', '/products', { token: adminToken, body: { name: 'Sai', price: 1000, ...body } })).status, 400, JSON.stringify(body));
+    assert.equal((await saveProduct(PHONE_ID, body)).status, 400, JSON.stringify(body));
+  }
+});

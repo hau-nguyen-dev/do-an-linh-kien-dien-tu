@@ -69,3 +69,40 @@ export function releaseStock(lines) {
     if (row) changeStock(row, findVariant(variantsOf(row), line)?.id, line.quantity);
   }
 }
+
+const isAmount = (value) => value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
+const isStockCount = (value) => isAmount(value) && Number.isInteger(Number(value));
+const allValid = (values, check) => values.every((value) => value === undefined || value === null || check(value));
+
+/** Kiểm tra giá và tồn kho admin gửi lên. Trả về thông báo lỗi, hoặc chuỗi rỗng nếu hợp lệ. */
+export function productNumbersProblem(body) {
+  const variants = body.variants ?? body.bienThe ?? [];
+  if (!Array.isArray(variants)) return 'Danh sách phiên bản không hợp lệ.';
+  const prices = [body.price, body.giaBan, body.originalPrice, body.giaGoc, ...variants.map((v) => v?.price)];
+  if (!allValid(prices, isAmount)) return 'Giá sản phẩm phải là số không âm.';
+  const stocks = [body.stock, body.tonKho, ...variants.map((v) => v?.stock)];
+  if (!allValid(stocks, isStockCount)) return 'Tồn kho phải là số nguyên không âm.';
+  return '';
+}
+
+/**
+ * Tồn kho sau khi admin lưu form sản phẩm. stockBase = { total, variants: [{ name, stock }] } là số admin nhìn thấy
+ * lúc mở form: chỉ cộng phần admin đã thay đổi vào kho hiện tại, để không xóa mất các đơn đặt trong lúc form đang mở.
+ * Khớp phiên bản theo tên vì form tạo lại mã phiên bản mỗi lần lưu. Không có stockBase thì lấy nguyên số gửi lên.
+ */
+export function mergeStockEdit(productRow, { stock, variants, stockBase }) {
+  if (!stockBase) return { stock, variants };
+  const applyEdit = (current, submitted, base) => (
+    [current, submitted, base].every(hasValue) ? Math.max(0, Number(current) + Number(submitted) - Number(base)) : submitted
+  );
+  const stockByName = (list) => new Map((Array.isArray(list) ? list : []).map((v) => [v.name, v.stock]));
+  const currentStocks = stockByName(variantsOf(productRow));
+  const baseStocks = stockByName(stockBase.variants);
+  const merged = variants.map((v) => ({ ...v, stock: applyEdit(currentStocks.get(v.name), v.stock, baseStocks.get(v.name)) }));
+  return {
+    variants: merged,
+    stock: merged.length > 0
+      ? merged.reduce((sum, v) => sum + (Number(v.stock) || 0), 0)
+      : applyEdit(productRow.ton_kho, stock, stockBase.total),
+  };
+}

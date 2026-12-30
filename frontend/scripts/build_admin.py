@@ -1447,6 +1447,10 @@ function ProductFormModal({ product, onClose, onSave, categories, presetImages }
 
     onSave({
       ...product,
+      // Tồn kho lúc mở form: server chỉ cộng phần admin sửa, không ghi đè các đơn vừa đặt
+      stockBase: isEditing
+        ? { total: product.stock, variants: (product.variants || []).map((v) => ({ name: v.name, stock: v.stock })) }
+        : undefined,
       name: name.trim(),
       fullName: (fullName.trim() || name.trim()),
       ten: name.trim(),
