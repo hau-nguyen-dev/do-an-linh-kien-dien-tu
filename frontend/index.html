@@ -107,7 +107,7 @@ const FAQS = [
   },
   {
     q: "3. Giao hàng hỏa tốc 2 giờ áp dụng tại các khu vực nào?",
-    a: "Dịch vụ giao siêu tốc 2 giờ áp dụng hoàn toàn miễn phí cho đơn hàng từ 2.000.000₫ trong khu vực nội thành Hà Nội và TP. Hồ Chí Minh khi đặt hàng trước 18:00 mỗi ngày.",
+    a: "Dịch vụ giao nhanh 2 giờ có phí 30.000₫, áp dụng trong khu vực nội thành Hà Nội và TP. Hồ Chí Minh khi đặt hàng trước 18:00 mỗi ngày. Giao tiêu chuẩn được miễn phí.",
   },
   {
     q: "4. Chính sách 1 đổi 1 trong 30 ngày có điều kiện gì?",
@@ -136,7 +136,7 @@ const POLICIES = {
   "giao-hang": {
     title: "Giao hàng và thanh toán",
     sections: [
-      { heading: "Phí giao hàng", text: "Đơn đặt trên website được miễn phí giao hàng." },
+      { heading: "Phí giao hàng", text: "Giao tiêu chuẩn được miễn phí. Giao nhanh 2 giờ trong nội thành có phí 30.000₫, chọn ở bước thanh toán." },
       { heading: "Thanh toán", text: "Bạn có thể trả tiền mặt khi nhận hàng (COD) hoặc chuyển khoản bằng mã QR. Đơn chuyển khoản quá hạn thanh toán ghi trên đơn sẽ tự hủy." },
       { heading: "Hủy đơn", text: "Bạn tự hủy được đơn trong mục Đơn hàng của tôi khi cửa hàng chưa xử lý và bạn chưa thanh toán." },
     ],
@@ -396,10 +396,23 @@ function normalizeText(value) {
     .toLowerCase();
 }
 
+const nameFieldsOf = (product) => [product.name, product.fullName, product.brand, product.brandLabel, product.categoryLabel];
+
+const containsAllWords = (fields, query) => {
+  const haystack = normalizeText(fields.join(' '));
+  return normalizeText(query).split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
+};
+
 /** Sản phẩm khớp khi chứa mọi từ khách gõ, không cần đúng dấu hay đúng thứ tự */
 function matchesSearch(product, query) {
-  const haystack = normalizeText([product.name, product.brand, product.brandLabel, product.categoryLabel, product.specsShort].join(' '));
-  return normalizeText(query).split(/\s+/).filter(Boolean).every((word) => haystack.includes(word));
+  return containsAllWords([...nameFieldsOf(product), product.specsShort], query);
+}
+
+/** Lọc theo từ khóa; khớp ở tên đứng trước, chỉ khớp nhờ thông số (điện thoại có "jack tai nghe") đứng sau */
+function searchProducts(products, query) {
+  const matched = products.filter((p) => matchesSearch(p, query));
+  const isNameMatch = (p) => containsAllWords(nameFieldsOf(p), query);
+  return [...matched.filter(isNameMatch), ...matched.filter((p) => !isNameMatch(p))];
 }
 
 const INPUT_CLASS = "w-full p-2.5 border border-[#E5E8EC] rounded-xl focus:border-[#0275A9] focus:outline-none";
@@ -1746,7 +1759,7 @@ function CartDrawer({
 
             <div className="text-[11px] text-emerald-600 flex items-center gap-1.5 font-medium">
               <Icon name="check" className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={2.5} />
-              <span>Đã đủ điều kiện miễn phí giao hàng hỏa tốc 2h</span>
+              <span>Miễn phí giao hàng tiêu chuẩn</span>
             </div>
 
             <button
@@ -3116,6 +3129,7 @@ function SupportChatWidget({
   onNavigate,
   onRequireLogin,
   onShowToast,
+  isCompact = false, // chỉ hiện biểu tượng, để không che nút mua ở trang sản phẩm
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => {
@@ -3269,7 +3283,9 @@ function SupportChatWidget({
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Mở trợ lý chăm sóc khách hàng nét. Care"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-3 pl-3.5 pr-4 py-3 rounded-full bg-[#161E3E] hover:bg-[#0275A9] text-white shadow-xl border border-white/15 transition duration-200 cursor-pointer group"
+        className={`fixed bottom-5 z-40 flex items-center gap-3 rounded-full bg-[#161E3E] hover:bg-[#0275A9] text-white shadow-xl border border-white/15 transition duration-200 cursor-pointer group ${
+          isCompact ? 'right-2 p-1.5' : 'right-5 pl-3.5 pr-4 py-3'
+        }`}
       >
         <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-[#0275A9] group-hover:bg-white group-hover:text-[#0275A9] transition shrink-0">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -3277,10 +3293,12 @@ function SupportChatWidget({
           </svg>
           <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#161E3E]" />
         </span>
-        <span className="text-left leading-tight">
-          <span className="block text-xs font-bold tracking-tight">nét. Care</span>
-          <span className="hidden sm:block text-[10px] text-[#9FCBE2] font-medium">Tư vấn CSKH 24/7</span>
-        </span>
+        {!isCompact && (
+          <span className="text-left leading-tight">
+            <span className="block text-xs font-bold tracking-tight">nét. Care</span>
+            <span className="hidden sm:block text-[10px] text-[#9FCBE2] font-medium">Tư vấn CSKH 24/7</span>
+          </span>
+        )}
       </button>
     );
   }
@@ -3936,13 +3954,33 @@ function HomePage({
 const FEEDBACK_REFRESH_MS = 30_000;
 const NO_RECOMMENDATIONS = { similar: [], companions: [] };
 
+const findProductByRoute = (products, productId) => (
+  products.find((p) => p.id === productId || p.slug === productId)
+);
+
+/** Hiện khi đường dẫn trỏ tới sản phẩm không tồn tại hoặc đã tạm ẩn */
+function ProductNotFound({ onNavigate }) {
+  return (
+    <div className="max-w-md mx-auto py-20 px-4 text-center">
+      <h2 className="text-lg font-bold text-[#141923] mb-2">Không tìm thấy sản phẩm</h2>
+      <p className="text-xs text-[#707783] mb-6">Sản phẩm không tồn tại hoặc đã ngừng bán.</p>
+      <button
+        type="button"
+        onClick={() => onNavigate("#/category/all")}
+        className="px-6 py-2.5 bg-[#0275A9] text-white text-xs font-semibold rounded-full hover:bg-[#02628e] transition cursor-pointer"
+      >
+        Xem tất cả sản phẩm
+      </button>
+    </div>
+  );
+}
+
 // =========================================================================
 // MAIN PRODUCT DETAIL PAGE
 // =========================================================================
 function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
-  const product = useMemo(() => {
-    return products.find((p) => p.id === productId || p.slug === productId) || products[0] || {};
-  }, [products, productId]);
+  // App chỉ mở trang này khi tìm thấy sản phẩm, không thì hiện ProductNotFound
+  const product = useMemo(() => findProductByRoute(products, productId), [products, productId]);
 
   const [activeImg, setActiveImg] = useState(product.gallery?.[0] || product.img);
   // Đa nhóm phân loại (Hỗ trợ N nhóm đồng nhất: Ảnh + Chữ)
@@ -4238,7 +4276,7 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
               { title: "Cam kết chính hãng 100% VN/A có VAT", icon: "shield-check" },
               { title: "Bảo hành 12 tháng tại các TTBH ủy quyền", icon: "award" },
               { title: "1 đổi 1 trong 30 ngày đầu nếu có lỗi phần cứng", icon: "refresh-cw" },
-              { title: "Giao hàng siêu tốc 2 giờ miễn phí trong nội thành", icon: "truck" }
+              { title: "Giao nhanh 2h nội thành", icon: "truck" }
             ]).map((u, idx) => (
               <div key={idx} className={`flex items-center gap-2.5 ${idx === 0 ? "text-[#141923] font-semibold" : ""}`}>
                 <Icon name={u.icon || "shield-check"} className="w-4 h-4 text-[#0275A9] shrink-0" />
@@ -4649,6 +4687,12 @@ function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWish
 
 
 
+// Phí phải khớp với SHIPPING_FEES trong backend/services/orderPricing.js (server tự tính lại khi tạo đơn)
+const SHIPPING_OPTIONS = [
+  { id: "standard", name: "Giao tiêu chuẩn", desc: "Giao tận nơi trên toàn quốc.", fee: 0 },
+  { id: "instant", name: "Giao nhanh 2 giờ", desc: "Áp dụng trong nội thành.", fee: 30000 },
+];
+
 function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onVoucherRemoved, onOpenVoucherModal }) {
   const [formData, setFormData] = useState({
     note: "",
@@ -4672,7 +4716,7 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
       .catch(() => {});
   }, []);
 
-  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
+  const shippingFee = SHIPPING_OPTIONS.find((option) => option.id === formData.shippingMethod).fee;
   const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
 
   const latestVoucherRequest = useRef(0);
@@ -4814,10 +4858,44 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
             </div>
           </div>
 
-          {/* Section 2: Payment Method */}
+          {/* Section 2: Shipping Method */}
           <div className="p-6 bg-white border border-[#E5E8EC] rounded-2xl shadow-2xs space-y-4">
             <h3 className="font-bold text-sm text-[#141923] flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#0275A9] text-white text-xs flex items-center justify-center font-bold">2</span>
+              Phương thức giao hàng
+            </h3>
+
+            <div className="space-y-2.5 text-xs">
+              {SHIPPING_OPTIONS.map((option) => (
+                <label
+                  key={option.id}
+                  className={`p-3.5 border rounded-xl flex items-start gap-3 cursor-pointer transition ${
+                    formData.shippingMethod === option.id
+                      ? "border-[#0275A9] bg-[#EAF4FA]"
+                      : "border-[#E5E8EC] hover:border-[#CBD5E1]"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="shipping"
+                    checked={formData.shippingMethod === option.id}
+                    onChange={() => setFormData({ ...formData, shippingMethod: option.id })}
+                    className="mt-0.5 text-[#0275A9]"
+                  />
+                  <div className="flex-1">
+                    <div className="font-bold text-[#141923]">{option.name}</div>
+                    <p className="text-[#707783] text-[11px] mt-0.5">{option.desc}</p>
+                  </div>
+                  <span className="font-bold text-[#141923]">{option.fee === 0 ? "Miễn phí" : formatVND(option.fee)}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 3: Payment Method */}
+          <div className="p-6 bg-white border border-[#E5E8EC] rounded-2xl shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-[#141923] flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-[#0275A9] text-white text-xs flex items-center justify-center font-bold">3</span>
               Phương thức thanh toán
             </h3>
 
@@ -4845,7 +4923,7 @@ function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser
                     </span>
                   </div>
                   <p className="text-[#707783] text-[11px] mt-0.5">
-                    Quét mã QR qua ứng dụng ngân hàng bất kỳ. Tự động điền số tiền & xác nhận tức thì.
+                    Quét mã QR bằng ứng dụng ngân hàng bất kỳ. Đơn được xác nhận khi cửa hàng nhận được tiền.
                   </p>
                 </div>
               </label>
@@ -5105,7 +5183,7 @@ function CategoryPage({ products = [], categorySlug, searchQuery = "", filter = 
     if (categorySlug && categorySlug !== "all") {
       list = list.filter((p) => p.category === categorySlug);
     }
-    if (searchQuery) list = list.filter((p) => matchesSearch(p, searchQuery));
+    if (searchQuery) list = searchProducts(list, searchQuery);
     if (filter === "discount") list = list.filter((p) => p.hasDiscount);
     if (selectedBrand !== "all") {
       list = list.filter((p) => p.brand === selectedBrand);
@@ -5773,6 +5851,7 @@ function App() {
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+  const [hasLoadedProducts, setHasLoadedProducts] = useState(false);
   const [savedCart, setCart] = useState(() => getStorage("net_cart", []));
   const cart = useMemo(() => repriceCart(savedCart, products), [savedCart, products]);
   const [wishlist, setWishlist] = useState(() => getStorage("net_wishlist", []));
@@ -5789,7 +5868,8 @@ function App() {
       })
       .catch((err) => {
         console.warn('[App] Backend offline, hiển thị catalog sản phẩm cục bộ:', err);
-      });
+      })
+      .finally(() => setHasLoadedProducts(true));
 
     fetch(`${API_BASE_URL}/banners`)
       .then((res) => res.json())
@@ -6004,9 +6084,11 @@ function App() {
     return products.filter((p) => (p.status || p.trangThai || "active") === "active");
   }, [products]);
 
+  const routedProduct = findProductByRoute(activeProducts, currentRoute.productId);
+
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
-    return activeProducts.filter((p) => matchesSearch(p, searchQuery)).slice(0, 5);
+    return searchProducts(activeProducts, searchQuery).slice(0, 5);
   }, [activeProducts, searchQuery]);
 
   const handleSearchSubmit = (e) => {
@@ -6060,9 +6142,11 @@ function App() {
           />
         )}
 
-        {currentRoute.page === "pdp" && (
+        {currentRoute.page === "pdp" && !routedProduct && hasLoadedProducts && <ProductNotFound onNavigate={navigate} />}
+
+        {currentRoute.page === "pdp" && routedProduct && (
           <ProductDetailPage
-            products={products}
+            products={activeProducts}
             productId={currentRoute.productId}
             onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
@@ -6230,6 +6314,7 @@ function App() {
         onNavigate={navigate}
         onRequireLogin={() => setIsAuthOpen(true)}
         onShowToast={showToast}
+        isCompact={currentRoute.page === "pdp"}
       />
 
       {/* TOAST SYSTEM */}

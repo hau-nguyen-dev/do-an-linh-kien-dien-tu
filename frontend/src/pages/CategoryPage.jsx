@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import Icon from '../components/Icon.jsx';
 import ProductCard from '../components/ProductCard.jsx';
 import { CATEGORIES } from '../data/categories.js';
-import { matchesSearch } from '../utils/search.js';
+import { searchProducts } from '../utils/search.js';
 
 export function CategoryPage({ products = [], categorySlug, searchQuery = "", filter = "", onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast }) {
   const [selectedBrand, setSelectedBrand] = useState("all");
@@ -22,7 +22,7 @@ export function CategoryPage({ products = [], categorySlug, searchQuery = "", fi
     if (categorySlug && categorySlug !== "all") {
       list = list.filter((p) => p.category === categorySlug);
     }
-    if (searchQuery) list = list.filter((p) => matchesSearch(p, searchQuery));
+    if (searchQuery) list = searchProducts(list, searchQuery);
     if (filter === "discount") list = list.filter((p) => p.hasDiscount);
     if (selectedBrand !== "all") {
       list = list.filter((p) => p.brand === selectedBrand);

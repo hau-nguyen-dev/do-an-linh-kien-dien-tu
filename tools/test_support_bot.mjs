@@ -169,6 +169,33 @@ test('chatbot: tư vấn theo danh mục, hãng, khoảng giá và so sánh 2 s�
   assert.ok(ids.has('samsung-galaxy-s25-ultra'));
 });
 
+test('chatbot: hỏi theo tên danh mục thì tư vấn sản phẩm, không trả nhầm câu hỏi thường gặp', async () => {
+  const cases = [
+    ['Tư vấn điện thoại', 'phones'],
+    ['tư vấn điện thoại dưới 10 triệu', 'phones'],
+    ['điện thoại samsung', 'phones'],
+    ['máy tính bảng', 'tablets'],
+    ['tai nghe chống ồn', 'audio'],
+    ['đồng hồ thông minh', 'watches'],
+    ['phụ kiện sạc', 'accessories'],
+  ];
+  const categoryOf = new Map((await call('GET', '/products')).data.map((p) => [p.id, p.category]));
+  for (const [message, category] of cases) {
+    const { data } = await call('POST', '/support/chat', { body: { message } });
+    assert.equal(data.intent, 'product_advice', message);
+    assert.ok(data.products.length > 0, message);
+    for (const p of data.products) assert.equal(categoryOf.get(p.id), category, `${message}: ${p.name}`);
+  }
+});
+
+test('chatbot: câu hỏi thường gặp vẫn được trả lời, kể cả khi có nhắc tên danh mục', async () => {
+  for (const message of ['điện thoại có hóa đơn VAT không', 'có hóa đơn VAT không']) {
+    const { data } = await call('POST', '/support/chat', { body: { message } });
+    assert.equal(data.intent, 'policy', message);
+    assert.match(data.reply, /hóa đơn VAT/, message);
+  }
+});
+
 test('chatbot: gợi ý voucher lọc bỏ mã hết hạn và trả lời đúng chính sách', async () => {
   withDb((db) => {
     db.prepare(`

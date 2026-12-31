@@ -19,7 +19,7 @@ export const POLICIES = {
   "giao-hang": {
     title: "Giao hàng và thanh toán",
     sections: [
-      { heading: "Phí giao hàng", text: "Đơn đặt trên website được miễn phí giao hàng." },
+      { heading: "Phí giao hàng", text: "Giao tiêu chuẩn được miễn phí. Giao nhanh 2 giờ trong nội thành có phí 30.000₫, chọn ở bước thanh toán." },
       { heading: "Thanh toán", text: "Bạn có thể trả tiền mặt khi nhận hàng (COD) hoặc chuyển khoản bằng mã QR. Đơn chuyển khoản quá hạn thanh toán ghi trên đơn sẽ tự hủy." },
       { heading: "Hủy đơn", text: "Bạn tự hủy được đơn trong mục Đơn hàng của tôi khi cửa hàng chưa xử lý và bạn chưa thanh toán." },
     ],

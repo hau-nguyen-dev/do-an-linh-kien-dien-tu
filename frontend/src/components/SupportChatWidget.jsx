@@ -38,6 +38,7 @@ function SupportChatWidget({
   onNavigate,
   onRequireLogin,
   onShowToast,
+  isCompact = false, // chỉ hiện biểu tượng, để không che nút mua ở trang sản phẩm
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(() => {
@@ -191,7 +192,9 @@ function SupportChatWidget({
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Mở trợ lý chăm sóc khách hàng nét. Care"
-        className="fixed bottom-5 right-5 z-40 flex items-center gap-3 pl-3.5 pr-4 py-3 rounded-full bg-[#161E3E] hover:bg-[#0275A9] text-white shadow-xl border border-white/15 transition duration-200 cursor-pointer group"
+        className={`fixed bottom-5 z-40 flex items-center gap-3 rounded-full bg-[#161E3E] hover:bg-[#0275A9] text-white shadow-xl border border-white/15 transition duration-200 cursor-pointer group ${
+          isCompact ? 'right-2 p-1.5' : 'right-5 pl-3.5 pr-4 py-3'
+        }`}
       >
         <span className="relative flex items-center justify-center w-9 h-9 rounded-full bg-[#0275A9] group-hover:bg-white group-hover:text-[#0275A9] transition shrink-0">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -199,10 +202,12 @@ function SupportChatWidget({
           </svg>
           <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#161E3E]" />
         </span>
-        <span className="text-left leading-tight">
-          <span className="block text-xs font-bold tracking-tight">nét. Care</span>
-          <span className="hidden sm:block text-[10px] text-[#9FCBE2] font-medium">Tư vấn CSKH 24/7</span>
-        </span>
+        {!isCompact && (
+          <span className="text-left leading-tight">
+            <span className="block text-xs font-bold tracking-tight">nét. Care</span>
+            <span className="hidden sm:block text-[10px] text-[#9FCBE2] font-medium">Tư vấn CSKH 24/7</span>
+          </span>
+        )}
       </button>
     );
   }
