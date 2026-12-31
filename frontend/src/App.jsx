@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 // Data & Utils & Services
 import { parseRoute } from './utils/router.js';
 import { getStorage, setStorage } from './utils/storage.js';
-import { matchesSearch } from './utils/search.js';
+import { searchProducts } from './utils/search.js';
 import { buildCartItem, mergeCartItems, repriceCart } from './utils/cart.js';
 import { API_CONFIG } from './services/api.js';
 import { productService } from './services/productService.js';
@@ -27,7 +27,7 @@ import Toast from './components/Toast.jsx';
 
 // Pages
 import HomePage from './pages/HomePage.jsx';
-import ProductDetailPage from './pages/ProductDetailPage.jsx';
+import ProductDetailPage, { findProductByRoute, ProductNotFound } from './pages/ProductDetailPage.jsx';
 import CategoryPage from './pages/CategoryPage.jsx';
 import CheckoutPage from './pages/CheckoutPage.jsx';
 import AccountPage from './pages/AccountPage.jsx';
@@ -71,6 +71,7 @@ export function App() {
   const [faqs, setFaqs] = useState(() => FAQS);
   const [storeSettings, setStoreSettings] = useState({});
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
+  const [hasLoadedProducts, setHasLoadedProducts] = useState(false);
   const [savedCart, setCart] = useState(() => getStorage("net_cart", []));
   const cart = useMemo(() => repriceCart(savedCart, products), [savedCart, products]);
   const [wishlist, setWishlist] = useState(() => getStorage("net_wishlist", []));
@@ -87,7 +88,8 @@ export function App() {
       })
       .catch((err) => {
         console.warn('[App] Backend offline, hiển thị catalog sản phẩm cục bộ:', err);
-      });
+      })
+      .finally(() => setHasLoadedProducts(true));
 
     fetch(`${API_BASE_URL}/banners`)
       .then((res) => res.json())
@@ -302,9 +304,11 @@ export function App() {
     return products.filter((p) => (p.status || p.trangThai || "active") === "active");
   }, [products]);
 
+  const routedProduct = findProductByRoute(activeProducts, currentRoute.productId);
+
   const searchResults = useMemo(() => {
     if (!searchQuery.trim()) return [];
-    return activeProducts.filter((p) => matchesSearch(p, searchQuery)).slice(0, 5);
+    return searchProducts(activeProducts, searchQuery).slice(0, 5);
   }, [activeProducts, searchQuery]);
 
   const handleSearchSubmit = (e) => {
@@ -358,9 +362,11 @@ export function App() {
           />
         )}
 
-        {currentRoute.page === "pdp" && (
+        {currentRoute.page === "pdp" && !routedProduct && hasLoadedProducts && <ProductNotFound onNavigate={navigate} />}
+
+        {currentRoute.page === "pdp" && routedProduct && (
           <ProductDetailPage
-            products={products}
+            products={activeProducts}
             productId={currentRoute.productId}
             onAddToCart={addToCart}
             onToggleWishlist={toggleWishlist}
@@ -528,6 +534,7 @@ export function App() {
         onNavigate={navigate}
         onRequireLogin={() => setIsAuthOpen(true)}
         onShowToast={showToast}
+        isCompact={currentRoute.page === "pdp"}
       />
 
       {/* TOAST SYSTEM */}

@@ -136,7 +136,7 @@ export function CartDrawer({
 
             <div className="text-[11px] text-emerald-600 flex items-center gap-1.5 font-medium">
               <Icon name="check" className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={2.5} />
-              <span>Đã đủ điều kiện miễn phí giao hàng hỏa tốc 2h</span>
+              <span>Miễn phí giao hàng tiêu chuẩn</span>
             </div>
 
             <button

@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { canCustomerCancel, db, formatOrder, statusCodeOf, statusLabelOf, withTransaction } from '../config/db.js';
-import { getAdminSession, getCustomerSession, requireCustomer } from '../middleware/adminAuth.js';
+import { getAdminSession, getCustomerSession, requireAdmin, requireCustomer } from '../middleware/adminAuth.js';
 import { OrderError, reserveStock } from '../services/inventory.js';
+import { listOrderEmails, queueOrderEmail } from '../services/orderEmails.js';
 import { quoteOrder } from '../services/orderPricing.js';
 import {
   CANCEL_REASON, MANUAL_PAYMENT_WINDOW_MS, PAYOS_PAYMENT_WINDOW_MS, changeStatus, deleteOrder, findOrder,
@@ -114,6 +115,13 @@ router.get('/:id', (req, res) => {
   res.json(formatOrder(row));
 });
 
+// GET /api/orders/:id/emails - nhật ký email báo trạng thái của đơn, chỉ admin
+router.get('/:id/emails', requireAdmin, (req, res) => {
+  const row = findOrder(req.params.id);
+  if (!row) throw new OrderError('Không tìm thấy đơn hàng', 404);
+  res.json(listOrderEmails(row.ma_don_hang));
+});
+
 // Đơn luôn gắn với tài khoản đang đăng nhập để chặn đơn rác từ khách vãng lai
 function requireAccount(req) {
   const session = getCustomerSession(req);
@@ -199,6 +207,7 @@ router.post('/', async (req, res) => {
   }
   const created = findOrder(id);
   if (!created) throw new OrderError('Đơn hàng đã bị cửa hàng xóa. Vui lòng liên hệ hotline.', 409);
+  queueOrderEmail(created.ma_don_hang, 'placed'); // sau bước payOS vì hạn thanh toán trong email lấy từ đó
   res.status(201).json(formatOrder(created));
 });
 

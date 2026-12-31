@@ -18,6 +18,7 @@
 * Đặt hàng COD hoặc chuyển khoản QR, mã giảm giá, giao tiêu chuẩn (miễn phí) hoặc giao nhanh (30.000₫).
 * Lịch sử đơn hàng, hủy đơn chưa xử lý, đánh giá và bình luận sản phẩm.
 * Gợi ý trên trang chi tiết: **sản phẩm tương tự** (giá, thông số, thương hiệu) và **mua kèm** (học từ đơn hàng, thiếu dữ liệu thì dùng luật danh mục).
+* Email báo trạng thái đơn: đã nhận đơn, đã nhận tiền, đang giao, đã giao, đã hủy (gửi tới email đã xác thực của tài khoản).
 * Chatbot chăm sóc khách hàng **nét. Care** (trả lời theo luật): tư vấn và so sánh sản phẩm, gợi ý mã giảm giá, chính sách, tra đơn, gửi phiếu hỗ trợ.
 
 **Trang quản trị (`admin.html`)**
@@ -123,6 +124,8 @@ Nếu chưa cấu hình email, mã OTP **in ra cửa sổ terminal của backend
 * Gmail SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` (mật khẩu ứng dụng 16 ký tự).
 * Resend: `RESEND_API_KEY`.
 
+Cấu hình này dùng chung cho email báo trạng thái đơn hàng. Chưa cấu hình thì terminal chỉ in tiêu đề thư. Muốn trong thư có nút "Xem đơn hàng", đặt thêm `PUBLIC_BASE_URL` (địa chỉ cửa hàng). Thư lỗi được thử lại, tối đa 3 lần; xem kết quả trong chi tiết đơn ở trang quản trị.
+
 Mã gồm 6 chữ số, hiệu lực 10 phút, tối đa 5 lần nhập sai, chờ 60 giây trước khi gửi lại.
 
 ---
@@ -151,7 +154,7 @@ Mã gồm 6 chữ số, hiệu lực 10 phút, tối đa 5 lần nhập sai, ch�
 
 ### Cơ sở dữ liệu
 * Mặc định là `backend/database.sqlite`, đổi bằng biến `DB_PATH` trong `backend/.env`. File chưa tồn tại thì server tự tạo từ `seed.sqlite`.
-* Gồm 15 bảng (sản phẩm, đơn hàng, người dùng, địa chỉ, mã giảm giá, đánh giá, bình luận, banner, mã OTP, phiếu hỗ trợ...).
+* Gồm 16 bảng (sản phẩm, đơn hàng, người dùng, địa chỉ, mã giảm giá, đánh giá, bình luận, banner, mã OTP, phiếu hỗ trợ, email đơn hàng...).
 * Server báo lỗi "không đúng cấu trúc" nếu file CSDL thuộc phiên bản quá cũ. Khi đó chạy lệnh reset bên dưới.
 
 ### Reset về dữ liệu mẫu
@@ -198,7 +201,7 @@ Chạy ở thư mục gốc (sau khi đã `npm install` trong `backend`):
 ```bash
 npm test
 ```
-Bộ test gồm giỏ hàng, tiện ích giao diện, đánh giá và bình luận, báo cáo, tài khoản, đặt hàng, thanh toán, danh mục, banner, chatbot, email OTP và gợi ý sản phẩm. Các test dùng CSDL tạm, không đụng dữ liệu thật.
+Bộ test gồm giỏ hàng, tiện ích giao diện, đánh giá và bình luận, báo cáo, tài khoản, đặt hàng, thanh toán, danh mục, banner, chatbot, email OTP, gợi ý sản phẩm và email đơn hàng. Các test dùng CSDL tạm, không đụng dữ liệu thật.
 
 Chạy riêng một file:
 ```bash

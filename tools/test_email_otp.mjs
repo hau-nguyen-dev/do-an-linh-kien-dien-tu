@@ -5,11 +5,11 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
-import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { startMockSmtpServer } from './mock_smtp.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PORT = 5068;
@@ -22,76 +22,6 @@ let tmpDir;
 let dbFile;
 const sentEmails = [];
 const rejectedRecipients = new Set(); // máy chủ email giả từ chối các địa chỉ này
-
-function startMockSmtpServer() {
-  return new Promise((resolve) => {
-    const srv = net.createServer((socket) => {
-      let buf = '';
-      let state = 'cmd';
-      let currentMail = { to: '', raw: '' };
-
-      socket.write('220 mock.smtp.local ESMTP ready\r\n');
-      socket.on('data', (chunk) => {
-        buf += chunk.toString('utf8');
-        while (true) {
-          if (state === 'data') {
-            const endIdx = buf.indexOf('\r\n.\r\n');
-            if (endIdx === -1) break;
-            currentMail.raw = buf.slice(0, endIdx);
-            buf = buf.slice(endIdx + 5);
-            state = 'cmd';
-
-            const parts = currentMail.raw.split('\r\n\r\n');
-            const bodyB64 = (parts[1] || '').replace(/\r\n/g, '');
-            const html = Buffer.from(bodyB64, 'base64').toString('utf8');
-            const codeMatch = html.match(/>(\d{6})</);
-            sentEmails.push({
-              to: currentMail.to,
-              html,
-              code: codeMatch ? codeMatch[1] : null,
-            });
-            socket.write('250 2.0.0 OK queued\r\n');
-            continue;
-          }
-
-          const nl = buf.indexOf('\r\n');
-          if (nl === -1) break;
-          const line = buf.slice(0, nl);
-          buf = buf.slice(nl + 2);
-
-          if (state === 'auth_user') {
-            state = 'auth_pass';
-            socket.write('334 UGFzc3dvcmQ6\r\n');
-          } else if (state === 'auth_pass') {
-            state = 'cmd';
-            socket.write('235 2.7.0 Authentication successful\r\n');
-          } else if (/^EHLO/i.test(line)) {
-            socket.write('250-mock.smtp.local\r\n250 AUTH LOGIN\r\n');
-          } else if (/^AUTH LOGIN/i.test(line)) {
-            state = 'auth_user';
-            socket.write('334 VXNlcm5hbWU6\r\n');
-          } else if (/^MAIL FROM:/i.test(line)) {
-            currentMail = { to: '', raw: '' };
-            socket.write('250 OK\r\n');
-          } else if (/^RCPT TO:/i.test(line)) {
-            const m = line.match(/<([^>]+)>/);
-            currentMail.to = m ? m[1] : '';
-            socket.write(rejectedRecipients.has(currentMail.to) ? '550 Rejected\r\n' : '250 OK\r\n');
-          } else if (/^DATA/i.test(line)) {
-            state = 'data';
-            socket.write('354 End data with <CR><LF>.<CR><LF>\r\n');
-          } else if (/^QUIT/i.test(line)) {
-            socket.write('221 Bye\r\n');
-            socket.end();
-          } else {
-            socket.write('250 OK\r\n');
-          }
-        }
-      });
-    });
-    srv.listen(SMTP_PORT, '127.0.0.1', () => resolve(srv));
-  });
-}
 
 async function call(method, url, { body, token } = {}) {
   const res = await fetch(BASE + url, {
@@ -122,7 +52,11 @@ function latestEmailCode(to) {
 }
 
 before(async () => {
-  smtpServer = await startMockSmtpServer();
+  smtpServer = await startMockSmtpServer({
+    port: SMTP_PORT,
+    onMail: (mail) => sentEmails.push(mail),
+    shouldReject: (to) => rejectedRecipients.has(to),
+  });
   tmpDir = mkdtempSync(path.join(tmpdir(), 'net-otp-'));
   dbFile = path.join(tmpDir, 'test.sqlite');
   copyFileSync(path.join(root, 'backend', 'seed.sqlite'), dbFile);

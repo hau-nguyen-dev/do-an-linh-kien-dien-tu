@@ -4,6 +4,7 @@ import { formatVoucher, isExpired, isUsedUp, publicVoucher } from './vouchers.js
 
 const MAX_RECOMMENDED_PRODUCTS = 3;
 const MAX_ORDERS_PREVIEW = 3;
+const MIN_FAQ_MATCHES = 2; // số từ trùng tối thiểu để trả lời bằng câu hỏi thường gặp
 
 export function normalizeText(value) {
   return String(value || '')
@@ -64,6 +65,11 @@ const BRAND_PATTERNS = [
   { slug: 'oppo', label: 'OPPO', words: ['oppo', 'reno', 'enco', 'supervooc'] },
   { slug: 'sony', label: 'Sony', words: ['sony', 'xperia', 'wh-1000', 'srs-xb'] },
 ];
+
+// Cụm dài đứng trước để "galaxy watch" được bỏ trọn trước khi xét "galaxy"
+const PRODUCT_WORDS = [...CATEGORY_PATTERNS, ...BRAND_PATTERNS]
+  .flatMap((item) => item.words)
+  .sort((a, b) => b.length - a.length);
 
 const STOP_WORDS = new Set([
   'toi', 'minh', 'em', 'anh', 'chi', 'shop', 'cua', 'hang', 'net', 'tu', 'van', 'cho', 'voi', 'can', 'muon',
@@ -142,6 +148,9 @@ function tokenizeQuery(normText) {
     .split(/\s+/)
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w) && !/^\d+$/.test(w));
 }
+
+/** Bỏ tên danh mục và hãng để "tư vấn điện thoại" không khớp nhầm câu hỏi thường gặp có nhắc "điện thoại". */
+const removeProductWords = (normText) => PRODUCT_WORDS.reduce((text, word) => text.replaceAll(word, ' '), normText);
 
 function scoreProduct(product, { categories, brands, tokens, normText }) {
   const haystack = normalizeText([
@@ -370,17 +379,17 @@ function buildPolicyReply(normText, settings) {
   if (/\b(thanh toan|cod|vietqr|qr|chuyen khoan|giao hang|ship|van chuyen|hoa toc|2h|huy don)\b/.test(normText)) {
     return {
       intent: 'policy',
-      reply: 'Về giao hàng & thanh toán tại nét.:\n• Giao hàng: Miễn phí giao hàng cho đơn đặt trên website, có giao hỏa tốc 2 giờ nội thành.\n• Thanh toán: Hỗ trợ Tiền mặt khi nhận hàng (COD) và Chuyển khoản qua mã QR (VietQR / payOS).\n• Hủy đơn: Anh/Chị có thể tự hủy trong mục "Đơn hàng của tôi" khi cửa hàng chưa xử lý và đơn chưa thanh toán.',
+      reply: 'Về giao hàng & thanh toán tại nét.:\n• Giao hàng: Giao tiêu chuẩn miễn phí, giao nhanh 2 giờ nội thành phí 30.000₫ (chọn ở bước thanh toán).\n• Thanh toán: Hỗ trợ Tiền mặt khi nhận hàng (COD) và Chuyển khoản qua mã QR (VietQR / payOS).\n• Hủy đơn: Anh/Chị có thể tự hủy trong mục "Đơn hàng của tôi" khi cửa hàng chưa xử lý và đơn chưa thanh toán.',
       quickReplies: ['Kiểm tra đơn hàng', 'Mã giảm giá hôm nay', 'Gặp nhân viên'],
     };
   }
 
   // Fallback khớp bảng cau_hoi_thuong_gap trong SQLite
   const faqs = db.prepare('SELECT cau_hoi, cau_tra_loi FROM cau_hoi_thuong_gap ORDER BY thu_tu ASC').all();
-  const tokens = tokenizeQuery(normText);
+  const tokens = [...new Set(tokenizeQuery(removeProductWords(normText)))];
   const matchedFaq = faqs.find((f) => {
-    const qNorm = normalizeText(`${f.cau_hoi} ${f.cau_tra_loi}`);
-    return tokens.filter((t) => qNorm.includes(t)).length >= 2;
+    const faqWords = new Set(normalizeText(`${f.cau_hoi} ${f.cau_tra_loi}`).split(/[^a-z0-9-]+/));
+    return tokens.filter((t) => faqWords.has(t)).length >= MIN_FAQ_MATCHES;
   });
   if (matchedFaq) {
     return {

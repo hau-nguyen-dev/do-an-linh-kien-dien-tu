@@ -9,7 +9,7 @@ export const FAQS = [
   },
   {
     q: "3. Giao hàng hỏa tốc 2 giờ áp dụng tại các khu vực nào?",
-    a: "Dịch vụ giao siêu tốc 2 giờ áp dụng hoàn toàn miễn phí cho đơn hàng từ 2.000.000₫ trong khu vực nội thành Hà Nội và TP. Hồ Chí Minh khi đặt hàng trước 18:00 mỗi ngày.",
+    a: "Dịch vụ giao nhanh 2 giờ có phí 30.000₫, áp dụng trong khu vực nội thành Hà Nội và TP. Hồ Chí Minh khi đặt hàng trước 18:00 mỗi ngày. Giao tiêu chuẩn được miễn phí.",
   },
   {
     q: "4. Chính sách 1 đổi 1 trong 30 ngày có điều kiện gì?",

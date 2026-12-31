@@ -15,7 +15,11 @@ if (!existsSync(dbPath) && existsSync(seedPath)) {
   console.log(`[DB] Đã khởi tạo ${dbPath} từ seed.sqlite`);
 }
 
+// Khi script hoặc công cụ khác đang ghi cùng file, chờ khóa thay vì báo lỗi "database is locked" ngay
+const LOCK_WAIT_MS = 3_000;
+
 export const db = new DatabaseSync(dbPath);
+db.exec(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
 db.exec('PRAGMA foreign_keys = ON;');
 
 if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'san_pham'").get()) {
@@ -364,6 +368,23 @@ CREATE TABLE IF NOT EXISTS ho_tro_khach_hang (
     ngay_cap_nhat DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_ho_tro_trang_thai ON ho_tro_khach_hang(trang_thai);
+`);
+
+// Hàng chờ email báo trạng thái đơn. trang_thai: pending, sent, failed, skipped; thu_lai_luc tính bằng mili giây
+db.exec(`
+CREATE TABLE IF NOT EXISTS email_don_hang (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ma_don_hang TEXT NOT NULL,
+    su_kien TEXT NOT NULL,
+    trang_thai TEXT NOT NULL DEFAULT 'pending',
+    so_lan_thu INTEGER NOT NULL DEFAULT 0,
+    thu_lai_luc INTEGER NOT NULL DEFAULT 0,
+    loi TEXT DEFAULT '',
+    ngay_tao DATETIME DEFAULT CURRENT_TIMESTAMP,
+    ngay_gui TEXT,
+    UNIQUE (ma_don_hang, su_kien)
+);
+CREATE INDEX IF NOT EXISTS idx_email_don_hang_cho_gui ON email_don_hang(trang_thai, thu_lai_luc);
 `);
 
 // Sửa dữ liệu cũ đúng một lần cho mỗi CSDL (PRAGMA user_version ghi lại bước đã chạy)

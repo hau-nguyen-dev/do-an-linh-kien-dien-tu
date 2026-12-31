@@ -6,6 +6,12 @@ import AddressFormModal from '../components/AddressFormModal.jsx';
 import CheckoutAddress from '../components/CheckoutAddress.jsx';
 import { voucherService } from '../services/voucherService.js';
 
+// Phí phải khớp với SHIPPING_FEES trong backend/services/orderPricing.js (server tự tính lại khi tạo đơn)
+const SHIPPING_OPTIONS = [
+  { id: "standard", name: "Giao tiêu chuẩn", desc: "Giao tận nơi trên toàn quốc.", fee: 0 },
+  { id: "instant", name: "Giao nhanh 2 giờ", desc: "Áp dụng trong nội thành.", fee: 30000 },
+];
+
 export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, currentUser, onAddOrder, onShowToast, selectedVoucherCode, onVoucherRemoved, onOpenVoucherModal }) {
   const [formData, setFormData] = useState({
     note: "",
@@ -29,7 +35,7 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
       .catch(() => {});
   }, []);
 
-  const shippingFee = formData.shippingMethod === "instant" ? 30000 : 0;
+  const shippingFee = SHIPPING_OPTIONS.find((option) => option.id === formData.shippingMethod).fee;
   const finalTotal = Math.max(0, cartSubtotal + shippingFee - discountAmount);
 
   const latestVoucherRequest = useRef(0);
@@ -171,10 +177,44 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
             </div>
           </div>
 
-          {/* Section 2: Payment Method */}
+          {/* Section 2: Shipping Method */}
           <div className="p-6 bg-white border border-[#E5E8EC] rounded-2xl shadow-2xs space-y-4">
             <h3 className="font-bold text-sm text-[#141923] flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-[#0275A9] text-white text-xs flex items-center justify-center font-bold">2</span>
+              Phương thức giao hàng
+            </h3>
+
+            <div className="space-y-2.5 text-xs">
+              {SHIPPING_OPTIONS.map((option) => (
+                <label
+                  key={option.id}
+                  className={`p-3.5 border rounded-xl flex items-start gap-3 cursor-pointer transition ${
+                    formData.shippingMethod === option.id
+                      ? "border-[#0275A9] bg-[#EAF4FA]"
+                      : "border-[#E5E8EC] hover:border-[#CBD5E1]"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="shipping"
+                    checked={formData.shippingMethod === option.id}
+                    onChange={() => setFormData({ ...formData, shippingMethod: option.id })}
+                    className="mt-0.5 text-[#0275A9]"
+                  />
+                  <div className="flex-1">
+                    <div className="font-bold text-[#141923]">{option.name}</div>
+                    <p className="text-[#707783] text-[11px] mt-0.5">{option.desc}</p>
+                  </div>
+                  <span className="font-bold text-[#141923]">{option.fee === 0 ? "Miễn phí" : formatVND(option.fee)}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 3: Payment Method */}
+          <div className="p-6 bg-white border border-[#E5E8EC] rounded-2xl shadow-2xs space-y-4">
+            <h3 className="font-bold text-sm text-[#141923] flex items-center gap-2">
+              <span className="w-6 h-6 rounded-full bg-[#0275A9] text-white text-xs flex items-center justify-center font-bold">3</span>
               Phương thức thanh toán
             </h3>
 
@@ -202,7 +242,7 @@ export function CheckoutPage({ cart, cartSubtotal, onClearCart, onNavigate, curr
                     </span>
                   </div>
                   <p className="text-[#707783] text-[11px] mt-0.5">
-                    Quét mã QR qua ứng dụng ngân hàng bất kỳ. Tự động điền số tiền & xác nhận tức thì.
+                    Quét mã QR bằng ứng dụng ngân hàng bất kỳ. Đơn được xác nhận khi cửa hàng nhận được tiền.
                   </p>
                 </div>
               </label>

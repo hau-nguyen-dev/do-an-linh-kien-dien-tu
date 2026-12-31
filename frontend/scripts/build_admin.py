@@ -4,7 +4,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Các phần admin viết ở file riêng, được chèn vào trước AdminApp
-ADMIN_PANEL_FILES = ['exportExcel.js', 'ReportsPanel.jsx', 'CustomersPanel.jsx', 'SupportPanel.jsx']
+ADMIN_PANEL_FILES = ['exportExcel.js', 'ReportsPanel.jsx', 'CustomersPanel.jsx', 'SupportPanel.jsx', 'OrderEmailLog.jsx']
 panels_code = '\n'.join(
     open(os.path.join(ROOT, 'src', 'admin', name), 'r', encoding='utf-8').read() for name in ADMIN_PANEL_FILES
 )
@@ -4553,6 +4553,8 @@ function AdminApp({ onLogout }) {
                   </select>
                 </div>
               </div>
+
+              <OrderEmailLog orderId={selectedOrder.id} orderStatus={selectedOrder.status} />
 
               {/* Items */}
               <div>

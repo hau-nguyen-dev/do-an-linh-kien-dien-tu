@@ -267,10 +267,12 @@ test('khách hàng: mật khẩu được băm, từ chối mật khẩu yếu, 
 
   const dbFile = path.join(tmpDir, 'test.sqlite');
   const legacyDb = new DatabaseSync(dbFile);
+  legacyDb.exec('PRAGMA busy_timeout = 3000'); // server ghi nhật ký email ở chế độ nền
   legacyDb.prepare("INSERT INTO nguoi_dung (id, ho_ten, so_dien_thoai, mat_khau) VALUES ('Ulegacy', 'Cu', '0920000003', 'matkhau-cu')").run();
   legacyDb.close();
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0920000003', password: 'matkhau-cu' } })).status, 200);
   const checkDb = new DatabaseSync(dbFile, { readOnly: true });
+  checkDb.exec('PRAGMA busy_timeout = 3000'); // server ghi nhật ký email ở chế độ nền
   const stored = checkDb.prepare("SELECT mat_khau FROM nguoi_dung WHERE so_dien_thoai = '0920000003'").get().mat_khau;
   checkDb.close();
   assert.ok(stored.startsWith('scrypt$'));

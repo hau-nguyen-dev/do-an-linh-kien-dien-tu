@@ -111,8 +111,10 @@ export function orderIdFromPayosCode(orderCode) {
  * Địa chỉ công khai của cửa hàng, dùng cho returnUrl/cancelUrl và webhook.
  * Production bắt buộc đặt PUBLIC_BASE_URL (không tin header Host do khách gửi); trả null nếu thiếu.
  */
+export const configuredBaseUrl = () => (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+
 export function getPublicBaseUrl(req) {
-  const configured = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  const configured = configuredBaseUrl();
   if (configured) return configured;
   if (process.env.NODE_ENV === 'production') return null;
   return `${req.protocol}://${req.get('host')}`;

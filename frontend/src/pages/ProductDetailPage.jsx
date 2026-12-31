@@ -9,13 +9,33 @@ import { productService } from '../services/productService.js';
 const FEEDBACK_REFRESH_MS = 30_000;
 const NO_RECOMMENDATIONS = { similar: [], companions: [] };
 
+export const findProductByRoute = (products, productId) => (
+  products.find((p) => p.id === productId || p.slug === productId)
+);
+
+/** Hiện khi đường dẫn trỏ tới sản phẩm không tồn tại hoặc đã tạm ẩn */
+export function ProductNotFound({ onNavigate }) {
+  return (
+    <div className="max-w-md mx-auto py-20 px-4 text-center">
+      <h2 className="text-lg font-bold text-[#141923] mb-2">Không tìm thấy sản phẩm</h2>
+      <p className="text-xs text-[#707783] mb-6">Sản phẩm không tồn tại hoặc đã ngừng bán.</p>
+      <button
+        type="button"
+        onClick={() => onNavigate("#/category/all")}
+        className="px-6 py-2.5 bg-[#0275A9] text-white text-xs font-semibold rounded-full hover:bg-[#02628e] transition cursor-pointer"
+      >
+        Xem tất cả sản phẩm
+      </button>
+    </div>
+  );
+}
+
 // =========================================================================
 // MAIN PRODUCT DETAIL PAGE
 // =========================================================================
 export function ProductDetailPage({ products = [], productId, onAddToCart, onToggleWishlist, wishlist, onQuickView, onNavigate, onShowToast, currentUser, onRequireLogin, onAddReview, storeSettings }) {
-  const product = useMemo(() => {
-    return products.find((p) => p.id === productId || p.slug === productId) || products[0] || {};
-  }, [products, productId]);
+  // App chỉ mở trang này khi tìm thấy sản phẩm, không thì hiện ProductNotFound
+  const product = useMemo(() => findProductByRoute(products, productId), [products, productId]);
 
   const [activeImg, setActiveImg] = useState(product.gallery?.[0] || product.img);
   // Đa nhóm phân loại (Hỗ trợ N nhóm đồng nhất: Ảnh + Chữ)
@@ -311,7 +331,7 @@ export function ProductDetailPage({ products = [], productId, onAddToCart, onTog
               { title: "Cam kết chính hãng 100% VN/A có VAT", icon: "shield-check" },
               { title: "Bảo hành 12 tháng tại các TTBH ủy quyền", icon: "award" },
               { title: "1 đổi 1 trong 30 ngày đầu nếu có lỗi phần cứng", icon: "refresh-cw" },
-              { title: "Giao hàng siêu tốc 2 giờ miễn phí trong nội thành", icon: "truck" }
+              { title: "Giao nhanh 2h nội thành", icon: "truck" }
             ]).map((u, idx) => (
               <div key={idx} className={`flex items-center gap-2.5 ${idx === 0 ? "text-[#141923] font-semibold" : ""}`}>
                 <Icon name={u.icon || "shield-check"} className="w-4 h-4 text-[#0275A9] shrink-0" />
