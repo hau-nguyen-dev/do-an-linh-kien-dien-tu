@@ -42,3 +42,8 @@ test('cập nhật giá mới cho giỏ đã lưu, kể cả giỏ cũ chỉ có
   assert.equal(b.price, 99);
   assert.equal(c.price, 7);
 });
+
+test('giỏ hàng mang mã phiên bản đã đổi: khớp lại theo tên lựa chọn', () => {
+  const [item] = repriceCart([{ ...buildCartItem(product, { variantId: 'b' }), variantId: 'ma-cu' }], [product]);
+  assert.equal(item.variantId, 'b');
+});

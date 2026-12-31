@@ -21,6 +21,7 @@ let smtpServer;
 let tmpDir;
 let dbFile;
 const sentEmails = [];
+const rejectedRecipients = new Set(); // máy chủ email giả từ chối các địa chỉ này
 
 async function call(method, url, { body, token } = {}) {
   const res = await fetch(BASE + url, {
@@ -34,6 +35,16 @@ async function call(method, url, { body, token } = {}) {
   return { status: res.status, data: await res.json().catch(() => ({})) };
 }
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const mailsTo = (to) => sentEmails.filter((m) => m.to.toLowerCase() === to.toLowerCase());
+
+// Mã quên mật khẩu được gửi sau khi server đã trả lời nên phải chờ email tới
+async function waitForMail(to, previousCount) {
+  for (let i = 0; i < 100 && mailsTo(to).length <= previousCount; i += 1) await pause(20);
+  assert.equal(mailsTo(to).length, previousCount + 1, `Phải có đúng một email mới cho ${to}`);
+  return latestEmailCode(to);
+}
+
 function latestEmailCode(to) {
   const item = [...sentEmails].reverse().find((m) => m.to.toLowerCase() === to.toLowerCase());
   assert.ok(item && item.code, `Không nhận được email OTP cho ${to}`);
@@ -41,7 +52,11 @@ function latestEmailCode(to) {
 }
 
 before(async () => {
-  smtpServer = await startMockSmtpServer({ port: SMTP_PORT, onMail: (mail) => sentEmails.push(mail) });
+  smtpServer = await startMockSmtpServer({
+    port: SMTP_PORT,
+    onMail: (mail) => sentEmails.push(mail),
+    shouldReject: (to) => rejectedRecipients.has(to),
+  });
   tmpDir = mkdtempSync(path.join(tmpdir(), 'net-otp-'));
   dbFile = path.join(tmpDir, 'test.sqlite');
   copyFileSync(path.join(root, 'backend', 'seed.sqlite'), dbFile);
@@ -141,6 +156,7 @@ test('quên mật khẩu qua email OTP: không lộ email chưa đăng ký, đ�
   const countBefore = sentEmails.length;
   const ghost = await call('POST', '/auth/forgot-password/send-otp', { body: { email: 'khongtontai@example.com' } });
   assert.equal(ghost.status, 200);
+  await pause(200);
   assert.equal(sentEmails.length, countBefore);
 
   // Tài khoản cũ có email chưa xác thực không reset được
@@ -151,17 +167,29 @@ test('quên mật khẩu qua email OTP: không lộ email chưa đăng ký, đ�
   `).run();
   db.close();
   await call('POST', '/auth/forgot-password/send-otp', { body: { email: 'chuaxacthuc@example.com' } });
+  await pause(200);
   assert.equal(sentEmails.length, countBefore);
 
   // Tài khoản đã xác thực ở test trên -> gửi OTP reset mật khẩu
   const email = 'real.user@gmail.com';
-  assert.equal((await call('POST', '/auth/forgot-password/send-otp', { body: { email } })).status, 200);
-  const resetCode = latestEmailCode(email);
+  const mailCount = mailsTo(email).length;
+  const known = await call('POST', '/auth/forgot-password/send-otp', { body: { email } });
+  assert.deepEqual(known, ghost, 'Email có tài khoản phải nhận phản hồi giống hệt email lạ');
+  const resetCode = await waitForMail(email, mailCount);
 
-  // OTP sai -> không đổi được
-  assert.equal((await call('POST', '/auth/forgot-password/reset', {
-    body: { email, otp: resetCode === '999999' ? '888888' : '999999', newPassword: 'matkhau-moi-2' },
-  })).status, 400);
+  // Gửi lại ngay: phản hồi vẫn giống hệt, không gửi thêm email và mã đang có vẫn dùng được
+  assert.deepEqual(await call('POST', '/auth/forgot-password/send-otp', { body: { email } }), ghost);
+  await pause(200);
+  assert.equal(mailsTo(email).length, mailCount + 1);
+
+  // OTP sai hoặc sai định dạng -> không đổi được, thông báo giống hệt email không có tài khoản
+  for (const otp of [resetCode === '999999' ? '888888' : '999999', 'abc']) {
+    const wrong = await call('POST', '/auth/forgot-password/reset', { body: { email, otp, newPassword: 'matkhau-moi-2' } });
+    assert.equal(wrong.status, 400);
+    assert.deepEqual(wrong, await call('POST', '/auth/forgot-password/reset', {
+      body: { email: 'khongtontai@example.com', otp, newPassword: 'matkhau-moi-2' },
+    }));
+  }
 
   const oldSession = (await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-1' } })).data.token;
   assert.equal((await call('GET', '/auth/me', { token: oldSession })).status, 200);
@@ -174,4 +202,21 @@ test('quên mật khẩu qua email OTP: không lộ email chưa đăng ký, đ�
   assert.equal((await call('GET', '/auth/me', { token: oldSession })).status, 401);
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-1' } })).status, 401);
   assert.equal((await call('POST', '/auth/login', { body: { phone: '0981000001', password: 'matkhau-moi-2' } })).status, 200);
+});
+
+test('gửi mã: nhiều yêu cầu cùng lúc chỉ gửi một email', async () => {
+  const email = 'cungluc@example.com';
+  const results = await Promise.all(Array.from({ length: 8 }, () => call('POST', '/auth/send-otp', { body: { email } })));
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, ...Array(7).fill(429)]);
+  assert.equal(mailsTo(email).length, 1);
+});
+
+test('gửi mã: email lỗi thì được thử lại ngay, không phải chờ 60 giây', async () => {
+  const email = 'loi@example.com';
+  rejectedRecipients.add(email);
+  const failed = await call('POST', '/auth/send-otp', { body: { email } });
+  assert.ok(failed.status >= 500, `status ${failed.status}`);
+  rejectedRecipients.delete(email);
+  assert.equal((await call('POST', '/auth/send-otp', { body: { email } })).status, 200);
+  assert.equal(mailsTo(email).length, 1);
 });

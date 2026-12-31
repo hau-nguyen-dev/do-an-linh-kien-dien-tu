@@ -9,10 +9,11 @@ function cartVariantPrice(product, variant) {
   return (Number(product.price) || 0) + (Number(variant?.priceDiff) || 0);
 }
 
-/** Phiên bản của một món trong giỏ: theo mã, hoặc theo tên lựa chọn với giỏ hàng lưu từ trước. */
+/** Phiên bản của một món trong giỏ: theo mã, hoặc theo tên lựa chọn nếu giỏ hàng cũ không có mã hay mã đã đổi. */
 export function findCartVariant(product, item) {
   const variants = product.variants || [];
-  if (item.variantId) return variants.find((v) => String(v.id) === String(item.variantId));
+  const byId = item.variantId && variants.find((v) => String(v.id) === String(item.variantId));
+  if (byId) return byId;
   const chosen = [item.selectedColor, item.selectedStorage];
   return variants.find((v) => Array.isArray(v.options) && v.options.length > 0
     && v.options.every((option, i) => option === chosen[i]));

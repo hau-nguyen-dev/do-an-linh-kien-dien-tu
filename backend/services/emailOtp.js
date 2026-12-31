@@ -53,14 +53,22 @@ export async function issueEmailOtp({ email, purpose }) {
   const hash = hashOtp(code, salt);
   const expiresAt = now + OTP_TTL_MS;
 
-  await sendOtpEmail({ to: String(email).trim(), code, purpose });
-
-  db.prepare('UPDATE ma_otp_email SET da_dung = 1 WHERE email = ? AND muc_dich = ? AND da_dung = 0')
-    .run(normEmail, purpose);
-  db.prepare(`
+  // Ghi mã trước khi gửi: nếu chờ gửi xong mới ghi thì nhiều yêu cầu cùng lúc đều lọt qua thời gian chờ ở trên
+  const { lastInsertRowid: otpId } = db.prepare(`
     INSERT INTO ma_otp_email (email, muc_dich, ma_bam, muoi, het_han_luc)
     VALUES (?, ?, ?, ?, ?)
   `).run(normEmail, purpose, hash, salt, expiresAt);
+
+  try {
+    await sendOtpEmail({ to: String(email).trim(), code, purpose });
+  } catch (err) {
+    // Email không gửi được: bỏ mã này để khách thử lại ngay, mã cũ (nếu có) vẫn dùng được
+    db.prepare('DELETE FROM ma_otp_email WHERE id = ?').run(otpId);
+    throw err;
+  }
+
+  db.prepare('UPDATE ma_otp_email SET da_dung = 1 WHERE email = ? AND muc_dich = ? AND da_dung = 0 AND id < ?')
+    .run(normEmail, purpose, otpId);
 
   return { expiresInSec: Math.round(OTP_TTL_MS / 1000), cooldownSec: Math.round(OTP_COOLDOWN_MS / 1000) };
 }

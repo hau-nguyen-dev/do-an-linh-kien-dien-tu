@@ -15,7 +15,7 @@ function parseMail(to, raw) {
   };
 }
 
-/** `onMail` nhận từng thư; `shouldReject()` trả true thì máy chủ từ chối người nhận (mã 550). */
+/** `onMail` nhận từng thư; `shouldReject(to)` trả true thì máy chủ từ chối người nhận (mã 550). */
 export function startMockSmtpServer({ port, onMail, shouldReject = () => false }) {
   const server = net.createServer((socket) => {
     let buf = '';
@@ -29,8 +29,8 @@ export function startMockSmtpServer({ port, onMail, shouldReject = () => false }
       if (/^EHLO/i.test(line)) return reply('250-mock.smtp.local\r\n250 AUTH LOGIN');
       if (/^AUTH LOGIN/i.test(line)) { state = 'auth_user'; return reply('334 VXNlcm5hbWU6'); }
       if (/^RCPT TO:/i.test(line)) {
-        if (shouldReject()) return reply('550 5.1.1 rejected by mock');
         to = line.match(/<([^>]+)>/)?.[1] || '';
+        if (shouldReject(to)) return reply('550 5.1.1 rejected by mock');
         return reply('250 OK');
       }
       if (/^DATA/i.test(line)) { state = 'data'; return reply('354 End data with <CR><LF>.<CR><LF>'); }

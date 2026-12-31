@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db, formatProduct, formatReview } from '../config/db.js';
 import { requireAdmin, requireCustomer } from '../middleware/adminAuth.js';
+import { keepVariantIds, mergeStockEdit, productNumbersProblem, variantsOf } from '../services/inventory.js';
 import { recommendationsFor } from '../services/recommendations.js';
 import { addReview, refreshRating, ReviewError } from '../services/reviews.js';
 
@@ -146,7 +147,9 @@ router.post('/:id/reviews', requireCustomer, (req, res) => {
 
 // POST /api/products (Thêm sản phẩm mới cho Admin)
 router.post('/', (req, res) => {
-  const p = req.body;
+  const p = req.body || {};
+  const problem = productNumbersProblem(p);
+  if (problem) return res.status(400).json({ message: problem });
   const id = p.id || 'p_' + Date.now();
   const slug = p.duongDan || p.slug || toVietnameseSlug(p.ten || p.name || '');
   const ten = p.ten || p.name || '';
@@ -216,7 +219,9 @@ router.post('/', (req, res) => {
 // PUT /api/products/:id (Cập nhật sản phẩm bao gồm biến thể và thông số)
 router.put('/:id', (req, res) => {
   const id = req.params.id;
-  const p = req.body;
+  const p = req.body || {};
+  const problem = productNumbersProblem(p);
+  if (problem) return res.status(400).json({ message: problem });
 
   const current = db.prepare('SELECT * FROM san_pham WHERE id = ?').get(id);
   if (!current) {
@@ -282,10 +287,14 @@ router.put('/:id', (req, res) => {
 
   const hinhAnh = p.img ?? p.hinhAnh ?? current.hinh_anh;
   const baiVietMoTa = p.desc ?? p.baiVietMoTa ?? current.bai_viet_mo_ta;
-  const tonKho = p.stock !== undefined ? Number(p.stock) : (p.tonKho !== undefined ? Number(p.tonKho) : current.ton_kho);
+  const edited = mergeStockEdit(current, {
+    stock: Number(p.stock ?? p.tonKho ?? current.ton_kho),
+    variants: keepVariantIds(current, p.variants ?? p.bienThe ?? variantsOf(current)),
+    stockBase: p.stockBase,
+  });
   const albumAnh = (p.gallery !== undefined) ? JSON.stringify(p.gallery) : ((p.albumAnh !== undefined) ? JSON.stringify(p.albumAnh) : current.album_anh);
   const nhomPhanLoai = (p.variantGroups !== undefined) ? JSON.stringify(p.variantGroups) : ((p.nhomPhanLoai !== undefined) ? JSON.stringify(p.nhomPhanLoai) : current.nhom_phan_loai);
-  const bienThe = (p.variants !== undefined) ? JSON.stringify(p.variants) : ((p.bienThe !== undefined) ? JSON.stringify(p.bienThe) : current.bien_the);
+  const bienThe = JSON.stringify(edited.variants);
   const thongSoKyThuat = (p.specsDetailed !== undefined) ? JSON.stringify(p.specsDetailed) : ((p.thongSoKyThuat !== undefined) ? JSON.stringify(p.thongSoKyThuat) : current.thong_so_ky_thuat);
   const thongSoNgan = p.specsShort !== undefined ? p.specsShort : (p.thongSoNgan !== undefined ? p.thongSoNgan : current.thong_so_ngan);
   const quaTang = p.gift !== undefined ? p.gift : (p.quaTang !== undefined ? p.quaTang : current.qua_tang);
@@ -331,7 +340,7 @@ router.put('/:id', (req, res) => {
     giamTruTrucTiep,
     hinhAnh,
     baiVietMoTa,
-    tonKho,
+    edited.stock,
     albumAnh,
     nhomPhanLoai,
     bienThe,

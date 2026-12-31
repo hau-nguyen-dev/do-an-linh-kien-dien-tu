@@ -184,16 +184,21 @@ export function isMailConfigured() {
   return Boolean(process.env.RESEND_API_KEY || (process.env.SMTP_USER && process.env.SMTP_PASS));
 }
 
+/** Ném lỗi 503 nếu máy chủ production chưa cấu hình email (chạy local thì nội dung in ra terminal). */
+export function assertMailReady() {
+  if (process.env.NODE_ENV === 'production' && !isMailConfigured()) {
+    throw new MailDeliveryError('Hệ thống gửi email chưa được cấu hình trên máy chủ.', 503);
+  }
+}
+
 /**
  * Gửi một email bằng Resend hoặc SMTP, tùy cách nào được cấu hình. Chưa cấu hình thì máy cá nhân chỉ in
  * `consoleText` ra terminal (mode "console"), còn máy chủ thật báo lỗi.
  */
 export async function deliverEmail({ to, subject, html, consoleText }) {
+  assertMailReady();
   if (process.env.RESEND_API_KEY) return sendViaResend({ to, subject, html });
   if (process.env.SMTP_USER && process.env.SMTP_PASS) return sendViaSmtp({ to, subject, html });
-  if (process.env.NODE_ENV === 'production') {
-    throw new MailDeliveryError('Hệ thống gửi email chưa được cấu hình trên máy chủ.', 503);
-  }
   console.log(consoleText);
   return { delivered: true, mode: 'console' };
 }
