@@ -1,5 +1,6 @@
 import { db, safeJsonParse, statusCodeOf, statusLabelOf, withTransaction } from '../config/db.js';
 import { OrderError, releaseStock, reserveStock } from './inventory.js';
+import { deleteOrderEmails, queueStatusEmail } from './orderEmails.js';
 import { cancelPaymentLink, isPayosConfigured, payosOrderCodeOf } from './payos.js';
 import { canReuseVoucher } from './vouchers.js';
 
@@ -50,6 +51,7 @@ export function changeStatus(row, label, cancelReason = null) {
       isCancelled ? row.han_thanh_toan : null, // admin đã tự xử lý đơn thì không tự hủy nữa
       row.ma_don_hang,
     );
+    queueStatusEmail(row.ma_don_hang, row.trang_thai, label);
   });
   if (isCancelled && !wasCancelled) cancelPayosLinkOf(row);
   return findOrder(row.ma_don_hang);
@@ -60,6 +62,7 @@ export function deleteOrder(row) {
   withTransaction(() => {
     if (row.da_tru_kho && statusCodeOf(row.trang_thai) !== 'delivered') releaseStock(orderLines(row));
     db.prepare('DELETE FROM don_hang WHERE ma_don_hang = ?').run(row.ma_don_hang);
+    deleteOrderEmails(row.ma_don_hang);
   });
   cancelPayosLinkOf(row);
 }

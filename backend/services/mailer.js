@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import net from 'node:net';
 import tls from 'node:tls';
+import { emailLayout } from './html.js';
 
 const SMTP_TIMEOUT_MS = 10_000;
 
@@ -30,20 +31,12 @@ const PURPOSE_COPY = {
 };
 
 function buildOtpHtml({ heading, intro, code }) {
-  return `<!DOCTYPE html>
-<html lang="vi">
-<body style="font-family:Arial,sans-serif;background:#F5F6F8;margin:0;padding:24px;color:#141923;">
-  <div style="max-width:480px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E8EC;border-radius:16px;padding:28px;">
-    <div style="font-size:22px;font-weight:900;letter-spacing:-0.5px;margin-bottom:16px;">nét<span style="color:#0275A9;">.</span> Tech Store</div>
-    <h2 style="font-size:17px;margin:0 0 8px 0;color:#141923;">${heading}</h2>
+  return emailLayout(`    <h2 style="font-size:17px;margin:0 0 8px 0;color:#141923;">${heading}</h2>
     <p style="font-size:14px;line-height:1.6;color:#707783;margin:0 0 20px 0;">${intro}</p>
     <div style="background:#EAF4FA;border:1px solid #9FCBE2;border-radius:12px;padding:16px;text-align:center;margin-bottom:20px;">
       <span style="font-size:28px;font-weight:800;letter-spacing:6px;color:#0275A9;">${code}</span>
     </div>
-    <p style="font-size:12px;color:#707783;line-height:1.5;margin:0;">Mã có hiệu lực trong <strong>10 phút</strong> và tối đa 5 lần nhập sai. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.</p>
-  </div>
-</body>
-</html>`;
+    <p style="font-size:12px;color:#707783;line-height:1.5;margin:0;">Mã có hiệu lực trong <strong>10 phút</strong> và tối đa 5 lần nhập sai. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.</p>`);
 }
 
 function sanitizeHeader(value) {
@@ -147,14 +140,13 @@ async function sendViaSmtp({ to, subject, html }) {
     : net.connect({ host, port });
   socket.setTimeout(SMTP_TIMEOUT_MS);
 
-  await new Promise((resolve, reject) => {
-    socket.once(useTls ? 'secureConnect' : 'connect', resolve);
-    socket.once('error', reject);
-    socket.once('timeout', () => reject(new Error('Không kết nối được máy chủ SMTP.')));
-  });
-
   const bufferRef = { text: '' };
   try {
+    await new Promise((resolve, reject) => {
+      socket.once(useTls ? 'secureConnect' : 'connect', resolve);
+      socket.once('error', reject);
+      socket.once('timeout', () => reject(new Error('Không kết nối được máy chủ SMTP.')));
+    });
     await smtpCommand(socket, bufferRef, null, [220]);
     await smtpCommand(socket, bufferRef, 'EHLO net-tech-store.local', [250]);
     await smtpCommand(socket, bufferRef, 'AUTH LOGIN', [334]);
@@ -180,10 +172,10 @@ async function sendViaSmtp({ to, subject, html }) {
     ].join('\r\n');
 
     const dataResp = await smtpCommand(socket, bufferRef, rawMime, [250]);
-    console.log(`[Email OTP][SMTP] Đã gửi tới ${sanitizeHeader(to)} (${dataResp.text.replace(/\s+/g, ' ').trim()})`);
+    console.log(`[Email][SMTP] Đã gửi tới ${sanitizeHeader(to)} (${dataResp.text.replace(/\s+/g, ' ').trim()})`);
     await smtpCommand(socket, bufferRef, 'QUIT', [221]).catch(() => {});
   } finally {
-    socket.end();
+    socket.destroy(); // đóng hẳn: máy chủ email bị treo sẽ không tự đóng kết nối
   }
   return { delivered: true, mode: 'smtp' };
 }
@@ -192,20 +184,26 @@ export function isMailConfigured() {
   return Boolean(process.env.RESEND_API_KEY || (process.env.SMTP_USER && process.env.SMTP_PASS));
 }
 
+/**
+ * Gửi một email bằng Resend hoặc SMTP, tùy cách nào được cấu hình. Chưa cấu hình thì máy cá nhân chỉ in
+ * `consoleText` ra terminal (mode "console"), còn máy chủ thật báo lỗi.
+ */
+export async function deliverEmail({ to, subject, html, consoleText }) {
+  if (process.env.RESEND_API_KEY) return sendViaResend({ to, subject, html });
+  if (process.env.SMTP_USER && process.env.SMTP_PASS) return sendViaSmtp({ to, subject, html });
+  if (process.env.NODE_ENV === 'production') {
+    throw new MailDeliveryError('Hệ thống gửi email chưa được cấu hình trên máy chủ.', 503);
+  }
+  console.log(consoleText);
+  return { delivered: true, mode: 'console' };
+}
+
 export async function sendOtpEmail({ to, code, purpose }) {
   const copy = PURPOSE_COPY[purpose] || PURPOSE_COPY.register;
-  const html = buildOtpHtml({ heading: copy.heading, intro: copy.intro, code });
-
-  if (process.env.RESEND_API_KEY) {
-    return sendViaResend({ to, subject: copy.subject, html });
-  }
-  if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-    return sendViaSmtp({ to, subject: copy.subject, html });
-  }
-  if (process.env.NODE_ENV === 'production') {
-    throw new MailDeliveryError('Hệ thống gửi email OTP chưa được cấu hình trên máy chủ.', 503);
-  }
-
-  console.log(`[Email OTP] Mã xác thực (${purpose}) cho ${to}: ${code} (hết hạn sau 10 phút)`);
-  return { delivered: true, mode: 'console' };
+  return deliverEmail({
+    to,
+    subject: copy.subject,
+    html: buildOtpHtml({ heading: copy.heading, intro: copy.intro, code }),
+    consoleText: `[Email OTP] Mã xác thực (${purpose}) cho ${to}: ${code} (hết hạn sau 10 phút)`,
+  });
 }

@@ -2,6 +2,7 @@
 // Mỗi sản phẩm khai báo gọn (màu, một nhóm phiên bản, thông số, bài viết); file này sinh ra
 // đủ các cột mà frontend và admin đang dùng: nhóm phân loại, tổ hợp biến thể, album, bài viết HTML.
 import { CATALOG } from './data/index.js';
+import { escapeHtml } from '../services/html.js';
 import { imagePlan } from './images.js';
 
 export const BRAND_LABELS = { apple: 'Apple', samsung: 'Samsung', xiaomi: 'Xiaomi', oppo: 'OPPO', sony: 'Sony' };
@@ -17,14 +18,6 @@ const COLOR_GROUP_NAME = 'Màu sắc';
 const INSTALLMENT_MIN_PRICE = 3_000_000;
 // Tồn kho giảm dần theo phiên bản đắt hơn (phiên bản 1 = 100%, 2 = 60%, từ 3 trở đi = 30%)
 const STOCK_FALLOFF = [1, 0.6, 0.3];
-
-export function escapeHtml(text) {
-  return String(text)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 function variantStock(product, colorIndex, optionIndex, variantName) {
   if ((product.outOfStock || []).includes(variantName)) return 0;

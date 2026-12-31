@@ -59,6 +59,7 @@ async function call(method, url, { body, token, ip } = {}) {
 
 function withDb(fn) {
   const db = new DatabaseSync(dbFile);
+  db.exec('PRAGMA busy_timeout = 3000'); // server ghi nhật ký email ở chế độ nền
   try {
     return fn(db);
   } finally {

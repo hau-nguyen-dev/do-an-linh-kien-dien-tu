@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import { db, safeJsonParse, statusCodeOf } from '../config/db.js';
 import { createFailureLimiter } from '../middleware/failureLimiter.js';
+import { queueOrderEmail } from '../services/orderEmails.js';
 import { findOrder } from '../services/orders.js';
 import {
   confirmWebhookUrl, getPublicBaseUrl, isPayosConfigured, isSuccessfulPayment, orderIdFromPayosCode, verifyWebhook,
@@ -148,6 +149,7 @@ router.post('/orders/:id/confirm', (req, res) => {
     SET da_thanh_toan = 1, thoi_gian_thanh_toan = ?, ma_giao_dich_ngan_hang = ?, trang_thai = ?
     WHERE ma_don_hang = ?
   `).run(new Date().toISOString(), `ADMIN-${req.admin?.sub || 'admin'}`, nextStatus, order.ma_don_hang);
+  queueOrderEmail(order.ma_don_hang, 'paid');
   res.json({ success: true, message: 'Đã xác nhận thanh toán.' });
 });
 
@@ -206,6 +208,7 @@ router.post('/payos-webhook', (req, res) => {
     SET da_thanh_toan = 1, thoi_gian_thanh_toan = ?, ma_giao_dich_ngan_hang = ?, trang_thai = ?, payos_canh_bao = NULL
     WHERE ma_don_hang = ? AND da_thanh_toan = 0
   `).run(new Date().toISOString(), transactionId, nextStatus, order.ma_don_hang);
+  queueOrderEmail(order.ma_don_hang, 'paid');
   res.json({ success: true });
 });
 
